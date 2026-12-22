@@ -67,7 +67,11 @@ class FakeSession {
         earlier: 12,
         events: [
           event({ id: 'u1', role: 'user', type: 'text', text: 'Please fix it' }),
-          event({ id: 'a1', type: 'text', text: 'Looking.\n```sh\nnpm test\n```' }),
+          event({
+            id: 'a1',
+            type: 'text',
+            text: 'Looking at **build** (`package.json`).\n```sh\nnpm test\n```',
+          }),
           event({
             id: 't1',
             type: 'tool',
@@ -117,7 +121,9 @@ describe('the conversation screen', () => {
     );
     expect(session.open).toHaveBeenCalledWith('vault', 'conversation');
     await waitFor(() => expect(screen.getByText('Please fix it')).toBeTruthy());
-    expect(screen.getByText('Looking.')).toBeTruthy();
+    expect(screen.getByText('build')).toBeTruthy();
+    expect(screen.getByText('package.json')).toBeTruthy();
+    expect(screen.getByText('sh')).toBeTruthy();
     expect(screen.getByText('npm test')).toBeTruthy();
     expect(screen.getByText('それより前の 12 件はパソコンで見られます。')).toBeTruthy();
     // A tool's result joins its call, folded until asked for.

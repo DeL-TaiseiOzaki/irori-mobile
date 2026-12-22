@@ -1,7 +1,8 @@
 import { memo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { L } from '../core/i18n';
-import type { TranscriptItem, TranscriptPart } from '../core/transcript';
+import type { TranscriptItem } from '../core/transcript';
+import { MarkdownView } from './markdown-view';
 import { mono, usePalette, type Palette } from './theme';
 
 /* One line of a conversation, as the phone page draws it. Everything stays text. */
@@ -17,22 +18,6 @@ function Code({ text, palette }: { text: string; palette: Palette }) {
         {text}
       </Text>
     </ScrollView>
-  );
-}
-
-function Parts({ parts, palette }: { parts: TranscriptPart[]; palette: Palette }) {
-  return (
-    <>
-      {parts.map((part, index) =>
-        part.code ? (
-          <Code key={index} text={part.text} palette={palette} />
-        ) : (
-          <Text key={index} selectable style={[styles.text, { color: palette.tx }]}>
-            {part.text.trim()}
-          </Text>
-        ),
-      )}
-    </>
   );
 }
 
@@ -89,7 +74,7 @@ export const TranscriptRow = memo(function TranscriptRow({ item }: { item: Trans
     case 'agent':
       return (
         <View style={styles.agent}>
-          <Parts parts={item.parts} palette={palette} />
+          <MarkdownView text={item.text} />
         </View>
       );
     case 'tool':

@@ -28,3 +28,58 @@ export type {
 } from '../../../irori/src/domain/remote-control';
 export type { ConversationSummary } from '../../../irori/src/domain/conversation';
 export type { AgentAnswers, AgentEvent, AgentId, Question } from '../../../irori/src/domain/types';
+
+import type { RemoteActivity, RemoteHello } from '../../../irori/src/domain/remote-control';
+import type { AgentEvent } from '../../../irori/src/domain/types';
+
+/*
+ * Additive workspace and irori-agent wire types for desktop >= 0.3.89.
+ * Declared here so irori-mobile compiles and tests against both older pinned
+ * desktop checkouts (0.3.88) and newer desktops that include these fields.
+ */
+
+export interface RemoteWorkspace {
+  id: string;
+  name: string;
+  scopeIds: string[];
+  iroriAgentReady: boolean;
+}
+
+export interface RemoteIroriAgent {
+  scopeId: string;
+  ready: boolean;
+}
+
+export type MobileRemoteRun = RemoteActivity['runs'][number] & { workspaceId?: string };
+export type MobileRemoteRequest = RemoteActivity['requests'][number] & { workspaceId?: string };
+
+export interface MobileRemoteActivity {
+  runs: MobileRemoteRun[];
+  requests: MobileRemoteRequest[];
+}
+
+export interface MobileRemoteHello extends Omit<RemoteHello, 'activity'> {
+  workspaces?: RemoteWorkspace[];
+  iroriAgent?: RemoteIroriAgent;
+  activity: MobileRemoteActivity;
+}
+
+export type MobileRemoteEvent =
+  | { type: 'ready'; activity: MobileRemoteActivity }
+  | { type: 'agent'; event: AgentEvent; workspaceId?: string }
+  | { type: 'ping' }
+  | { type: 'closed'; reason: 'revoked' | 'off' };
+
+/** Validates that a link target is an ordinary http(s) URL (matching desktop links.ts). */
+export function safeWebUrl(value: string): string | undefined {
+  if (!value || value.length > 2048) return undefined;
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    return undefined;
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return undefined;
+  if (!parsed.hostname) return undefined;
+  return parsed.href;
+}

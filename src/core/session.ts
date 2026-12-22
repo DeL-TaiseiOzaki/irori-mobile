@@ -7,13 +7,15 @@ import {
   type AgentEvent,
   type AgentId,
   type ConversationSummary,
-  type RemoteActivity,
+  type MobileRemoteActivity,
+  type MobileRemoteEvent,
+  type MobileRemoteHello,
+  type RemoteConversation,
   type RemoteCredential,
-  type RemoteEvent,
-  type RemoteHello,
   type SocketFactory,
 } from './shared';
 import { setLanguage, type Language } from './i18n';
+import { rowKey } from './workspaces';
 
 /*
  * One paired desktop as the app sees it (ADR 092, ADR 096): its hello, what runs
@@ -27,6 +29,7 @@ export type Connection = 'connecting' | 'connected' | 'off';
 
 export interface ConversationState {
   scopeId: string;
+  workspaceId?: string;
   conversationId: string;
   loading: boolean;
   events: AgentEvent[];
@@ -58,8 +61,8 @@ export interface SessionState {
    */
   unpaired: boolean;
   language: Language;
-  hello?: RemoteHello;
-  activity: RemoteActivity;
+  hello?: MobileRemoteHello;
+  activity: MobileRemoteActivity;
   rows: Readonly<Record<string, ConversationSummary[]>>;
   conversation?: ConversationState;
 }
@@ -93,7 +96,7 @@ export class RemoteSession {
   private lastFrame = 0;
   private watchdog?: ReturnType<typeof setInterval>;
   private held: AgentEvent[] = [];
-  private watched?: string;
+  private watched?: { scopeId: string; workspaceId?: string };
   private rowsTimer?: ReturnType<typeof setTimeout>;
   private readonly titleLoads = new Set<string>();
   private loads = 0;
@@ -200,7 +203,10 @@ export class RemoteSession {
       const abort = new AbortController();
       this.abort = abort;
       try {
-        await this.client.events((event) => this.onRemoteEvent(event), abort.signal);
+        await this.client.events(
+          (event) => this.onRemoteEvent(event as MobileRemoteEvent),
+          abort.signal,
+        );
         delay = this.retry[0];
       } catch (error) {
         if (error instanceof RemoteCallError && error.code === 'UNAUTHORIZED') return this.unpair();
@@ -247,7 +253,7 @@ export class RemoteSession {
     this.update({ unpaired: true, connection: 'off' });
   }
 
-  private onRemoteEvent(event: RemoteEvent) {
+  private onRemoteEvent(event: MobileRemoteEvent) {
     this.lastFrame = Date.now();
     switch (event.type) {
       case 'ready':
@@ -255,20 +261,20 @@ export class RemoteSession {
         void this.refresh().catch(() => {});
         // What happened while the stream was down reaches the screen as it is now.
         if (this.state.conversation) void this.load().catch(() => {});
-        if (this.watched) void this.loadRows(this.watched).catch(() => {});
+        if (this.watched) void this.loadRows(this.watched.scopeId, this.watched.workspaceId).catch(() => {});
         return;
       case 'closed':
         if (event.reason === 'revoked') return this.unpair();
         this.update({ connection: 'off' });
         return;
       case 'agent':
-        return this.onAgent(event.event);
+        return this.onAgent(event.event, event.workspaceId);
       case 'ping':
         return;
     }
   }
 
-  private onAgent(event: AgentEvent) {
+  private onAgent(event: AgentEvent, workspaceId?: string) {
     const activity = this.state.activity;
     let { runs, requests } = activity;
     if (event.resolved) {
@@ -277,12 +283,15 @@ export class RemoteSession {
       runs = runs.filter((run) => run.runId !== event.runId);
       requests = requests.filter((item) => item.runId !== event.runId);
     } else if (event.scopeId && !event.delegate) {
-      if (!runs.some((run) => run.runId === event.runId))
+      const existingRun = runs.find((run) => run.runId === event.runId);
+      const resolvedWorkspace = workspaceId ?? existingRun?.workspaceId;
+      if (!existingRun)
         runs = [
           ...runs,
           {
             runId: event.runId,
             scopeId: event.scopeId,
+            ...(resolvedWorkspace && { workspaceId: resolvedWorkspace }),
             conversationId: event.conversationId,
             agent: event.agent,
           },
@@ -294,6 +303,7 @@ export class RemoteSession {
             requestId: event.requestId,
             runId: event.runId,
             scopeId: event.scopeId,
+            ...(resolvedWorkspace && { workspaceId: resolvedWorkspace }),
             conversationId: event.conversationId,
             type: event.type,
             text: event.text.slice(0, 500),
@@ -307,14 +317,17 @@ export class RemoteSession {
       if (open.loading) this.held.push(event);
       else this.apply([event]);
     }
-    if (
-      this.watched &&
-      event.scopeId === this.watched &&
-      (event.type === 'done' || event.role === 'user')
-    ) {
-      const scopeId = this.watched;
+    const watched = this.watched;
+    const sameWatch =
+      watched &&
+      event.scopeId === watched.scopeId &&
+      (!watched.workspaceId || !workspaceId || workspaceId === watched.workspaceId);
+    if (sameWatch && (event.type === 'done' || event.role === 'user')) {
       clearTimeout(this.rowsTimer);
-      this.rowsTimer = setTimeout(() => void this.loadRows(scopeId).catch(() => {}), 300);
+      this.rowsTimer = setTimeout(
+        () => void this.loadRows(watched.scopeId, watched.workspaceId).catch(() => {}),
+        300,
+      );
     }
   }
 
@@ -330,32 +343,50 @@ export class RemoteSession {
     }
   }
 
+  /** Calls a remote operation allowing additive optional fields on newer desktops. */
+  private callRaw<R>(op: string, input: Record<string, unknown>): Promise<R> {
+    return (this.client.call as unknown as (o: string, i: Record<string, unknown>) => Promise<R>)(
+      op,
+      input,
+    );
+  }
+
   async refresh() {
-    const hello = await this.call(() => this.client.call('hello', {}));
+    const hello = (await this.call(() => this.client.call('hello', {}))) as MobileRemoteHello;
     setLanguage(hello.desktop.language);
     this.update({ hello, activity: hello.activity, language: hello.desktop.language });
   }
 
-  async loadRows(scopeId: string) {
-    const { rows } = await this.call(() => this.client.call('conversations', { scopeId }));
-    this.update({ rows: { ...this.state.rows, [scopeId]: rows } });
+  async loadRows(scopeId: string, workspaceId?: string) {
+    const { rows } = await this.call(() =>
+      this.callRaw<{ rows: ConversationSummary[] }>('conversations', {
+        scopeId,
+        ...(workspaceId && { workspaceId }),
+      }),
+    );
+    const key = rowKey(scopeId, workspaceId);
+    this.update({ rows: { ...this.state.rows, [key]: rows } });
     return rows;
   }
 
-  /** Keeps a vault's conversation list current while it is on the screen. */
-  watch(scopeId: string | undefined) {
-    this.watched = scopeId;
+  rowsOf(scopeId: string, workspaceId?: string): ConversationSummary[] | undefined {
+    return this.state.rows[rowKey(scopeId, workspaceId)];
+  }
+
+  /** Keeps a vault's or workspace irori agent's conversation list current while on screen. */
+  watch(scopeId: string | undefined, workspaceId?: string) {
+    this.watched = scopeId ? { scopeId, ...(workspaceId && { workspaceId }) } : undefined;
   }
 
   /** Loads the lists that name the conversations running now. */
   loadRunTitles() {
     for (const run of this.state.activity.runs) {
-      const scopeId = run.scopeId;
-      if (!run.conversationId || this.state.rows[scopeId] || this.titleLoads.has(scopeId)) continue;
-      this.titleLoads.add(scopeId);
-      void this.loadRows(scopeId)
+      const key = rowKey(run.scopeId, run.workspaceId);
+      if (!run.conversationId || this.state.rows[key] || this.titleLoads.has(key)) continue;
+      this.titleLoads.add(key);
+      void this.loadRows(run.scopeId, run.workspaceId)
         .catch(() => {})
-        .finally(() => this.titleLoads.delete(scopeId));
+        .finally(() => this.titleLoads.delete(key));
     }
   }
 
@@ -363,8 +394,26 @@ export class RemoteSession {
     return this.state.hello?.vaults.find((vault) => vault.scopeId === scopeId)?.name;
   }
 
-  conversationTitle(scopeId: string, conversationId?: string) {
-    return this.state.rows[scopeId]?.find((row) => row.id === conversationId)?.title;
+  workspaceName(workspaceId?: string) {
+    if (!workspaceId) return undefined;
+    return this.state.hello?.workspaces?.find((ws) => ws.id === workspaceId)?.name;
+  }
+
+  isIroriAgent(scopeId: string) {
+    return !!this.state.hello?.iroriAgent && this.state.hello.iroriAgent.scopeId === scopeId;
+  }
+
+  targetName(scopeId: string, workspaceId?: string) {
+    if (this.isIroriAgent(scopeId)) {
+      const ws = this.workspaceName(workspaceId);
+      return ws ? `${ws} · irori agent` : 'irori agent';
+    }
+    return this.vaultName(scopeId);
+  }
+
+  conversationTitle(scopeId: string, conversationId?: string, workspaceId?: string) {
+    return this.state.rows[rowKey(scopeId, workspaceId)]?.find((row) => row.id === conversationId)
+      ?.title;
   }
 
   agentName(id: AgentId) {
@@ -375,13 +424,14 @@ export class RemoteSession {
   // The open conversation
 
   /** Shows a conversation: its snapshot, then every event that follows. */
-  async open(scopeId: string, conversationId: string) {
+  async open(scopeId: string, conversationId: string, workspaceId?: string) {
     const previous = this.state.conversation;
     const same = previous?.conversationId === conversationId;
     this.held = [];
     this.update({
       conversation: {
         scopeId,
+        ...(workspaceId && { workspaceId }),
         conversationId,
         loading: true,
         events: same ? previous.events : [],
@@ -389,7 +439,8 @@ export class RemoteSession {
         running: same ? previous.running : false,
         earlier: same ? previous.earlier : 0,
         title:
-          (same ? previous.title : undefined) ?? this.conversationTitle(scopeId, conversationId),
+          (same ? previous.title : undefined) ??
+          this.conversationTitle(scopeId, conversationId, workspaceId),
       },
     });
     await this.load();
@@ -411,9 +462,10 @@ export class RemoteSession {
     this.updateConversation({ loading: true });
     try {
       const data = await this.call(() =>
-        this.client.call('conversation', {
+        this.callRaw<RemoteConversation>('conversation', {
           scopeId: open.scopeId,
           conversationId: open.conversationId,
+          ...(open.workspaceId && { workspaceId: open.workspaceId }),
         }),
       );
       if (load !== this.loads || this.state.conversation?.conversationId !== open.conversationId)
@@ -479,10 +531,17 @@ export class RemoteSession {
    * Sends an instruction: to an open conversation, or a new one with `agent`.
    * One sent while a run continues waits in the conversation's queue.
    */
-  async send(input: { scopeId: string; conversationId?: string; agent?: AgentId; prompt: string }) {
+  async send(input: {
+    scopeId: string;
+    workspaceId?: string;
+    conversationId?: string;
+    agent?: AgentId;
+    prompt: string;
+  }) {
     const result = await this.call(() =>
-      this.client.call('send', {
+      this.callRaw<{ conversationId: string; queued: boolean }>('send', {
         scopeId: input.scopeId,
+        ...(input.workspaceId && { workspaceId: input.workspaceId }),
         prompt: input.prompt,
         ...(input.conversationId
           ? { conversationId: input.conversationId }
@@ -491,7 +550,7 @@ export class RemoteSession {
     );
     if (!input.conversationId) {
       const rows = { ...this.state.rows };
-      delete rows[input.scopeId];
+      delete rows[rowKey(input.scopeId, input.workspaceId)];
       this.update({ rows });
     }
     if (result.queued && this.state.conversation?.conversationId === result.conversationId)
@@ -510,7 +569,13 @@ export class RemoteSession {
       });
   }
 
-  async cancel(scopeId: string, conversationId: string) {
-    await this.call(() => this.client.call('cancel', { scopeId, conversationId }));
+  async cancel(scopeId: string, conversationId: string, workspaceId?: string) {
+    await this.call(() =>
+      this.callRaw<Record<string, never>>('cancel', {
+        scopeId,
+        conversationId,
+        ...(workspaceId && { workspaceId }),
+      }),
+    );
   }
 }
