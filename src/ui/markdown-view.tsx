@@ -111,6 +111,51 @@ function alignStyle(align: MarkdownAlign): TextStyle['textAlign'] {
   return 'left';
 }
 
+function inlinePlainText(nodes: MarkdownInline[]): string {
+  return nodes
+    .map((node) => {
+      switch (node.type) {
+        case 'text':
+        case 'code':
+          return node.value;
+        case 'break':
+          return ' ';
+        case 'image':
+          return node.alt || node.url;
+        case 'link':
+          return inlinePlainText(node.label);
+        case 'strong':
+        case 'em':
+        case 'del':
+          return inlinePlainText(node.children);
+      }
+    })
+    .join('');
+}
+
+/** Estimates display width so table columns line up cleanly across header and rows. */
+function displayUnits(text: string): number {
+  let units = 0;
+  for (const ch of text) {
+    units += ch.charCodeAt(0) > 0x7f ? 1.85 : 1;
+  }
+  return units;
+}
+
+function computeColumnWidths(
+  header: MarkdownInline[][],
+  rows: MarkdownInline[][][],
+): number[] {
+  return header.map((headCell, col) => {
+    let maxUnits = displayUnits(inlinePlainText(headCell));
+    for (const row of rows) {
+      const cell = row[col];
+      if (cell) maxUnits = Math.max(maxUnits, displayUnits(inlinePlainText(cell)));
+    }
+    return Math.min(260, Math.max(76, Math.ceil(maxUnits * 8.2) + 22));
+  });
+}
+
 function Block({
   block,
   palette,
@@ -213,7 +258,8 @@ function Block({
           })}
         </View>
       );
-    case 'table':
+    case 'table': {
+      const colWidths = computeColumnWidths(block.header, block.rows);
       return (
         <ScrollView horizontal style={styles.tableScroll}>
           <View style={[styles.table, { borderColor: palette.hair2 }]}>
@@ -223,7 +269,11 @@ function Block({
                   key={`${keyPrefix}-th-${col}`}
                   style={[
                     styles.tableCell,
-                    col > 0 && { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: palette.hair2 },
+                    { width: colWidths[col] },
+                    col > 0 && {
+                      borderLeftWidth: StyleSheet.hairlineWidth,
+                      borderLeftColor: palette.hair2,
+                    },
                   ]}
                 >
                   <Text
@@ -251,7 +301,11 @@ function Block({
                     key={`${keyPrefix}-td-${rIdx}-${col}`}
                     style={[
                       styles.tableCell,
-                      col > 0 && { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: palette.hair2 },
+                      { width: colWidths[col] },
+                      col > 0 && {
+                        borderLeftWidth: StyleSheet.hairlineWidth,
+                        borderLeftColor: palette.hair2,
+                      },
                     ]}
                   >
                     <Text
@@ -275,6 +329,7 @@ function Block({
           </View>
         </ScrollView>
       );
+    }
     case 'hr':
       return <View style={[styles.hr, { backgroundColor: palette.hair2 }]} />;
   }
@@ -329,7 +384,7 @@ const styles = StyleSheet.create({
   tableScroll: { marginVertical: 2 },
   table: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 6, overflow: 'hidden' },
   tableRow: { flexDirection: 'row' },
-  tableCell: { paddingHorizontal: 10, paddingVertical: 6, minWidth: 80, maxWidth: 260 },
+  tableCell: { paddingHorizontal: 10, paddingVertical: 6, flexShrink: 0 },
   tableHeadText: { fontSize: 13.5, lineHeight: 19, fontWeight: '700' },
   tableCellText: { fontSize: 13.5, lineHeight: 19 },
   hr: { height: StyleSheet.hairlineWidth, marginVertical: 4 },

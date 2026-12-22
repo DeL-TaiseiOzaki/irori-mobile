@@ -70,7 +70,16 @@ npm ci
 npm run typecheck
 npm test
 npm run test:integration
+npm run screens          # render real screens to PNG via Playwright Chromium
 ```
+
+`npm run screens` bundles the real screen components with `esbuild` and
+captures Light/Dark PNGs (individual screens plus a 4-screen `overview-*.png`
+contact sheet) using Playwright from the sibling `../irori/node_modules`, with
+no extra dependencies or Android emulator required. Pass `--out <dir>`,
+`--theme light|dark|both`, or `--lang ja|en` to customize the output. On
+headless compute nodes, it automatically picks up shared libraries, browsers,
+and fonts placed under `../.local/{chromium-libs,ms-playwright,fonts}`.
 
 [The verification action](.github/actions/verify/action.yml) pins the desktop
 commit for Android builds, including Google Play bundles. When updating the
