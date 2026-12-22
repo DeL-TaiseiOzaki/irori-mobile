@@ -6,7 +6,7 @@ import { expect, test } from '@jest/globals';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
-// What Google Play accepts for a store listing (mobile/store/PLAY.md).
+// What Google Play accepts for a store listing (store/PLAY.md).
 const store = path.join(__dirname, '../store');
 const limits = { 'title.txt': 30, 'short_description.txt': 80, 'full_description.txt': 4000 };
 

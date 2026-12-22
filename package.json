@@ -8,7 +8,8 @@
     "android": "expo run:android",
     "prebuild": "expo prebuild --platform android --no-install",
     "typecheck": "tsc --noEmit",
-    "test": "jest"
+    "test": "jest",
+    "test:integration": "cd ../irori && node --import tsx --test ../irori-mobile/integration/*.test.ts"
   },
   "dependencies": {
     "@noble/ciphers": "2.5.0",

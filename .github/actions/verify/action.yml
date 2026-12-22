@@ -1,0 +1,34 @@
+name: Check irori-mobile against irori
+description: Install sibling checkouts' dependencies and exercise the app against the desktop service.
+inputs:
+  desktop-ref:
+    description: Desktop commit used for the protocol, Metro bundle and integration tests.
+    default: 98ebd0275f258d6277e3be325b05b8743e1e0577 # v0.3.88-preview.1
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      with:
+        repository: DeL-TaiseiOzaki/irori
+        ref: ${{ inputs.desktop-ref }}
+        path: irori
+        persist-credentials: false
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      with:
+        node-version: '24.21.0'
+        cache: npm
+        cache-dependency-path: |
+          irori/package-lock.json
+          irori-mobile/package-lock.json
+    - name: Install the desktop types and integration test runner
+      shell: bash
+      working-directory: irori
+      run: npm ci --ignore-scripts
+    - name: Check the app and exercise the desktop protocol
+      shell: bash
+      working-directory: irori-mobile
+      run: |
+        npm ci
+        npm run typecheck
+        npm test
+        npm run test:integration

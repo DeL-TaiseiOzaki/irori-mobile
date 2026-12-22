@@ -8,7 +8,7 @@ const { getDefaultConfig } = require('expo/metro-config');
  */
 
 const app = __dirname;
-const desktopSource = path.resolve(app, '../src');
+const desktopSource = path.resolve(app, '../irori/src');
 const config = getDefaultConfig(app);
 
 config.watchFolders = [

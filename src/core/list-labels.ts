@@ -1,4 +1,4 @@
-/** Conversation list labels shared by the Android app and the phone web page. */
+/** Keep Android conversation list labels consistent with the desktop and the phone web page. */
 type Translate = (ja: string, en: string) => string;
 
 export function pendingLabel(count: number, translate: Translate) {

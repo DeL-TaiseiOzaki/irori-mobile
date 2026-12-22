@@ -63,7 +63,12 @@ Google Play keeps the key that signs the app on phones (Play App Signing). The
 owner keeps an *upload key*, which proves that a bundle comes from them. If it
 is lost, Play can reset it on request; it is still worth a backup.
 
-On the owner's own computer (JDK's `keytool`):
+**Existing Play app.** Use the same upload key as before the move from
+`DeL-TaiseiOzaki/irori`. GitHub repository secrets stay with their repository.
+Set them again on `DeL-TaiseiOzaki/irori-mobile` from the owner's original
+keystore and password. Keep the same application ID.
+
+Only for a new Play app, generate a key on the owner's computer with the JDK:
 
 ```sh
 keytool -genkeypair -v -storetype PKCS12 -keystore irori-upload.keystore \
@@ -75,8 +80,8 @@ app's `.gitignore` ignores `*.keystore` and `*.jks`, but the file does not
 belong in the checkout at all. Then store it as repository secrets:
 
 ```sh
-base64 < irori-upload.keystore | tr -d '\n' | gh secret set ANDROID_UPLOAD_KEYSTORE_BASE64 --repo DeL-TaiseiOzaki/irori
-gh secret set ANDROID_UPLOAD_KEYSTORE_PASSWORD --repo DeL-TaiseiOzaki/irori
+base64 < irori-upload.keystore | tr -d '\n' | gh secret set ANDROID_UPLOAD_KEYSTORE_BASE64 --repo DeL-TaiseiOzaki/irori-mobile
+gh secret set ANDROID_UPLOAD_KEYSTORE_PASSWORD --repo DeL-TaiseiOzaki/irori-mobile
 ```
 
 The second command asks for the password. `ANDROID_UPLOAD_KEY_ALIAS` and
@@ -89,7 +94,8 @@ Run **Build the Android app for Google Play** (`.github/workflows/mobile-release
 from the Actions tab, or:
 
 ```sh
-gh workflow run mobile-release.yml --repo DeL-TaiseiOzaki/irori --ref main
+gh workflow run mobile-release.yml --repo DeL-TaiseiOzaki/irori-mobile --ref main \
+  -f version_code="${VERSION_CODE:?Set VERSION_CODE above every previous Play upload}"
 ```
 
 It type-checks and tests the app, generates the Android project, and builds
@@ -99,8 +105,8 @@ signed by anything else. The artifact `irori-android-play-<versionCode>` holds
 `app-release.aab` and R8's `mapping.txt`; the run's summary shows the commit,
 versionName, versionCode and the upload key's SHA-256.
 
-- **versionCode** must exceed every bundle uploaded before. The workflow uses
-  its run number unless `version_code` is given (`app.config.js`).
+- **versionCode** must exceed every bundle uploaded before. Enter it as
+  `version_code` on every run. Workflow counters restarted in this repository.
 - **versionName** is `expo.version` in `app.json`; raise it for a release
   users should tell apart.
 
@@ -170,7 +176,7 @@ encrypted that way. The pairing keys and the list of computers never leave the
 phone.
 
 The sealed messages pass through irori's relay (`relay.irori-ai.com`, run by
-the developer on Cloudflare; [ADR 096](../../docs/decisions/096-remote-control-through-a-relay.md)).
+the developer on Cloudflare; [ADR 096](https://github.com/DeL-TaiseiOzaki/irori/blob/main/docs/decisions/096-remote-control-through-a-relay.md)).
 To let the phone in, the app shows the relay a token derived from its key; the
 relay compares its hash with the ones the computer listed and keeps nothing the
 app sends. It sees the connection's IP address and timing only to carry it.

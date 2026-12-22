@@ -18,7 +18,7 @@ const { withAppBuildGradle } = require('expo/config-plugins');
 
 const marker = 'with-upload-signing';
 
-const helper = `// ${marker} (mobile/plugins/with-upload-signing.js): the Google Play upload key.
+const helper = `// ${marker} (plugins/with-upload-signing.js): the Google Play upload key.
 def uploadStoreFile = System.getenv('IRORI_UPLOAD_STORE_FILE')
 def uploadSetting = { String name ->
     def value = System.getenv(name)

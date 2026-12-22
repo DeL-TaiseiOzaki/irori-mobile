@@ -4,9 +4,9 @@ A phone app that follows and steers the vault agents of irori on your computer:
 the requests waiting for an answer, the runs under way, each vault's
 conversations, and a box for the next instruction. It reaches the desktop
 app's remote control through irori's relay, from any network, with every
-message sealed so the relay cannot read it ([ADR 092](../docs/decisions/092-remote-control.md),
-[ADR 095](../docs/decisions/095-an-android-app-that-connects-directly.md),
-[ADR 096](../docs/decisions/096-remote-control-through-a-relay.md)). irori on
+message sealed so the relay cannot read it ([ADR 092](https://github.com/DeL-TaiseiOzaki/irori/blob/main/docs/decisions/092-remote-control.md),
+[ADR 095](https://github.com/DeL-TaiseiOzaki/irori/blob/main/docs/decisions/095-an-android-app-that-connects-directly.md),
+[ADR 096](https://github.com/DeL-TaiseiOzaki/irori/blob/main/docs/decisions/096-remote-control-through-a-relay.md)). irori on
 the computer does the work.
 
 It is an [Expo](https://expo.dev) app (SDK 58, React Native, Expo Router). iOS
@@ -33,12 +33,13 @@ notifications.
 
 | Path | Holds |
 | --- | --- |
-| `src/core/` | Plain TypeScript: the session with one computer (`session.ts`), the pairing link, the transcript, answers to questions, the list of computers, a UTF-8 decoder. No React Native, so the desktop's tests run it against the real remote control service. |
-| `src/core/shared.ts` | The only import of the desktop's `src/`: the protocol and the event handling the window uses. |
+| `src/core/` | Plain TypeScript: the session with one computer (`session.ts`), the pairing link, the transcript, answers to questions, the list of computers, a UTF-8 decoder. No React Native, so the integration tests run it against the real remote control service. |
+| `src/core/shared.ts` | The app's only imports from the desktop's `src/` cover the protocol and the event handling the window uses. |
 | `src/ui/` | Components and the providers for the computers and the session. |
 | `src/app/` | The screens, as Expo Router routes. |
 | `src/runtime.ts` | What Hermes lacks for the protocol, filled before anything else loads (`index.ts`). |
 | `tests/` | Component and screen tests (Jest, React Native Testing Library). |
+| `integration/` | Node tests of storage, labels and sessions against the desktop service through an in-process relay. |
 | `app.json`, `app.config.js` | The app's Expo configuration; `app.config.js` lets a release build set the versionCode. |
 | `plugins/` | Config plugins that edit the generated Android project: release signing with the Google Play upload key. |
 | `store/` | The Google Play listing, its graphics and the release procedure ([PLAY.md](store/PLAY.md)). |
@@ -47,19 +48,34 @@ notifications.
 
 ## Develop
 
-Node `^24.15.0`, as for the desktop. The type check reads the desktop's
-sources, so install the desktop's packages once as well.
+Use Node `^24.15.0 || >=26.0.0`. Put the two repositories side by side
+as `irori/` and `irori-mobile/`. Metro bundles the desktop's protocol directly
+from `../irori/src/`. The type checker and the integration tests also use the
+desktop's dependencies.
+
+For a fresh checkout, start in the directory that will hold both repositories.
 
 ```sh
-(cd .. && npm ci --ignore-scripts)   # types for the shared sources
+git clone --depth 1 --branch v0.3.88-preview.1 https://github.com/DeL-TaiseiOzaki/irori.git
+git clone https://github.com/DeL-TaiseiOzaki/irori-mobile.git
+(cd irori && npm ci --ignore-scripts)
+cd irori-mobile
+```
+
+With both checkouts in place and the desktop dependencies installed, run
+these commands in `irori-mobile/`.
+
+```sh
 npm ci
 npm run typecheck
 npm test
+npm run test:integration
 ```
 
-The desktop's tests cover `src/core/` against the real remote control service
-through an in-process relay:
-`npx tsx --test tests/mobile-*.test.ts` from `irori/`.
+[The verification action](.github/actions/verify/action.yml) pins the desktop
+commit for Android builds, including Google Play bundles. When updating the
+protocol, test both checkouts together and update that pin and the clone
+command above. Desktop CI also runs the tests against proposed desktop changes.
 
 ### Build an APK
 
