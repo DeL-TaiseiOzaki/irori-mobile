@@ -87,7 +87,16 @@ base64 < irori-upload.keystore | tr -d '\n' | gh secret set ANDROID_UPLOAD_KEYST
 gh secret set ANDROID_UPLOAD_KEYSTORE_PASSWORD --repo DeL-TaiseiOzaki/irori-mobile
 ```
 
-The second command asks for the password. `ANDROID_UPLOAD_KEY_ALIAS` and
+In Windows PowerShell, which has no `base64` or `<`, set the first one with:
+
+```powershell
+gh secret set ANDROID_UPLOAD_KEYSTORE_BASE64 --repo DeL-TaiseiOzaki/irori-mobile --body ([Convert]::ToBase64String([IO.File]::ReadAllBytes("$HOME\irori-upload.keystore")))
+```
+
+GitHub also accepts an empty secret, and lists it like any other; the workflow
+then stops at its first step and names it.
+
+The password command asks for the password. `ANDROID_UPLOAD_KEY_ALIAS` and
 `ANDROID_UPLOAD_KEY_PASSWORD` are needed only for an alias other than `upload`
 or a key password different from the keystore's.
 
