@@ -1,0 +1,6 @@
+{
+  "failOn": "error",
+  "targetSdkMinimum": 36,
+  "allowedPermissions": ["android.permission.CAMERA"],
+  "disabledRules": ["native-libs-16kb-alignment"]
+}
