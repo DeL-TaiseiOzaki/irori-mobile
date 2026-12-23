@@ -1,6 +1,7 @@
 name: Build the Android app for Google Play
 
-# The owner dispatches this for an app bundle to upload in Play Console (store/PLAY.md).
+# Dispatched when the owner asks for an app bundle, to upload in Play Console or to be sent to
+# internal testing from here (store/PLAY.md).
 # The bundle is signed with the upload key kept in this repository's secrets; Google Play checks
 # that signature and re-signs the app with the app signing key it holds (Play App Signing).
 #
@@ -11,6 +12,9 @@ name: Build the Android app for Google Play
 #
 # Without the required two the run stops before building. The key is written to the runner's
 # temporary folder only for the Gradle step and removed after it.
+#
+# Sending the bundle is a job of its own, so the Google Play CLI and the upload key never share a
+# runner. It needs PLAY_SERVICE_ACCOUNT_JSON in the google-play environment.
 on:
   workflow_dispatch:
     inputs:
@@ -18,6 +22,12 @@ on:
         description: versionCode, above every bundle uploaded before.
         required: true
         type: string
+      release:
+        description: Only build, upload as a draft to roll out in Play Console, or release to the internal testers.
+        required: true
+        type: choice
+        options: [build-only, internal-draft, internal]
+        default: build-only
 
 permissions:
   contents: read
@@ -100,6 +110,19 @@ jobs:
             echo "| versionCode | $VERSION_CODE |"
             echo "| Upload key SHA-256 | \`$(cat "$RUNNER_TEMP/expected")\` |"
           } >> "$GITHUB_STEP_SUMMARY"
+      # Google Play requires 16 KB pages of the 64-bit libraries; 32-bit ARM ones stay at 4 KB.
+      # gpc's own rule counts those too, so tools/google-play/preflight.json turns it off.
+      - name: Check the page size of the 64-bit libraries
+        run: |
+          unzip -q irori-mobile/android/app/build/outputs/bundle/release/app-release.aab \
+            'base/lib/arm64-v8a/*' 'base/lib/x86_64/*' -d "$RUNNER_TEMP/bundle"
+          for library in "$RUNNER_TEMP"/bundle/base/lib/*/*.so; do
+            if readelf -lW "$library" | awk '$1 == "LOAD" { print $NF }' \
+              | grep -qvE '^0x([48]000|[1-9a-f][0-9a-f]*0000)$'; then
+              echo "::error::${library#"$RUNNER_TEMP/bundle/"} is not aligned to 16 KB pages."
+              exit 1
+            fi
+          done
       # R8 shrinks the release build; Play Console reads the mapping to show readable crash traces.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -109,3 +132,36 @@ jobs:
             irori-mobile/android/app/build/outputs/mapping/release/mapping.txt
           if-no-files-found: error
           retention-days: 30
+
+  internal-testing:
+    needs: bundle
+    if: inputs.release != 'build-only'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: google-play
+    # Google Play discards an open edit when another one is committed.
+    concurrency:
+      group: google-play
+      cancel-in-progress: false
+    env:
+      GPC_APP: io.github.deltaiseiozaki.irori
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/google-play-cli
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: irori-android-play-${{ inputs.version_code }}
+          path: play
+      - name: Check the bundle against Google Play's rules
+        run: gpc preflight play/bundle/release/app-release.aab --config tools/google-play/preflight.json --ci
+      # Google accepts only drafts until the app's first release has been published.
+      - name: Upload the bundle to internal testing
+        env:
+          GPC_SERVICE_ACCOUNT: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          STATUS: ${{ inputs.release == 'internal' && 'completed' || 'draft' }}
+        run: |
+          gpc releases upload play/bundle/release/app-release.aab --track internal --status "$STATUS" \
+            --mapping play/mapping/release/mapping.txt --notes-dir store/release-notes \
+            --error-if-in-review --ci

@@ -2,7 +2,9 @@
 
 How the Android app gets from this repository to a Google Play download. The
 repository holds the build, the listing and the answers; the Play Console
-account, the upload key and every submission belong to the owner.
+account, the upload key and the decision to submit belong to the owner. Once
+the app exists and [section 8](#8-let-the-workflows-publish) is set up, the
+workflows can upload to testing and update the listing.
 
 | Step | Who | Where |
 | --- | --- | --- |
@@ -13,6 +15,7 @@ account, the upload key and every submission belong to the owner.
 | 5. Declarations: privacy policy, data safety, content rating… | Owner, with the answers below | [App content](#5-app-content) |
 | 6. Store listing: texts, graphics, screenshots | Owner uploads; texts and graphics are here | [Store listing](#6-store-listing) |
 | 7. Closed test, then production | Owner | [To production](#7-to-production) |
+| 8. Later uploads to testing, and listing updates | CI, dispatched when the owner asks | [Let the workflows publish](#8-let-the-workflows-publish) |
 
 Requirements quoted here were checked on 2026-12-18. Google changes them; the
 Play Console's own wording wins where it differs.
@@ -109,6 +112,8 @@ versionName, versionCode and the upload key's SHA-256.
   `version_code` on every run. Workflow counters restarted in this repository.
 - **versionName** is `expo.version` in `app.json`; raise it for a release
   users should tell apart.
+- **release** is `build-only` unless given. `internal-draft` and `internal` also
+  send the bundle to internal testing ([section 8](#8-let-the-workflows-publish)).
 
 A build without the secrets, as in `mobile.yml` and locally, is signed with the
 generated project's debug key, which Play rejects.
@@ -238,8 +243,69 @@ dashboard and answer Google's questions about the test. With an organization
 account, promote the release to **Production** directly.
 
 Each later release: dispatch the workflow, upload the new bundle to the track,
-and promote it. The first upload has to be through Play Console; uploading from
-the workflow with the Play Developer API and a service account can come after.
+and promote it, or let the workflows do it up to closed testing (section 8).
+
+## 8. Let the workflows publish
+
+Two workflows call the Play Developer API with [gpc](https://github.com/yasserstudio/gpc),
+an independent open-source CLI, as a service account the owner creates.
+`tools/google-play/` locks its version and dependencies.
+
+| Workflow | Input | What it does |
+| --- | --- | --- |
+| **Build the Android app for Google Play** | `release=internal-draft` | Uploads the bundle, `mapping.txt` and `release-notes/` to internal testing as a draft; the owner rolls it out in Play Console |
+| | `release=internal` | The same, released to the internal testers at once |
+| **Manage irori on Google Play** | `task=status` | Shows tracks, uploaded versionCodes and how the listing differs; changes nothing |
+| | `task=push-listing` | Sends `listing/` and `graphics/` to the store listing |
+| | `task=promote-to-closed` | Copies the internal release to closed testing (`alpha`) |
+
+What stays in Play Console: creating the app and its first upload (the API works
+only on an app that has one), the declarations in section 5, testers, screenshots,
+the application for production and every production release.
+
+**Set it up**, once the app has its first bundle:
+
+1. In [Google Cloud](https://console.cloud.google.com/), in a project of the
+   owner's, enable the **Google Play Android Developer API** and create a service
+   account. Give it no role in the project. Under **Keys**, create a JSON key.
+2. In Play Console → **Users and permissions → Invite new users**, enter the
+   service account's email address. Under **App permissions**, add irori alone,
+   with **View app information (read-only)**, **Release apps to testing tracks**
+   and **Manage store presence**. Leave **Release to production, exclude devices,
+   and use Play App Signing** off: Google then refuses production whatever a
+   workflow asks for.
+3. Keep the key in an environment only `main` can use, then delete the file:
+
+   ```sh
+   repo=DeL-TaiseiOzaki/irori-mobile
+   gh api -X PUT "repos/$repo/environments/google-play" --input - <<'JSON'
+   {"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}
+   JSON
+   gh api -X POST "repos/$repo/environments/google-play/deployment-branch-policies" -f name=main
+   gh secret set PLAY_SERVICE_ACCOUNT_JSON --repo "$repo" --env google-play < service-account.json
+   ```
+
+4. Run `task=status`. It fails if the key or a permission is missing.
+
+```sh
+gh workflow run play-store.yml --repo DeL-TaiseiOzaki/irori-mobile --ref main -f task=status
+gh workflow run mobile-release.yml --repo DeL-TaiseiOzaki/irori-mobile --ref main \
+  -f version_code="${VERSION_CODE:?Set VERSION_CODE above every previous Play upload}" -f release=internal-draft
+```
+
+**When running it:**
+
+- Update `release-notes/<locale>.txt` (500 characters) with the version.
+- Until the app's first release is published, Google accepts only drafts; use
+  `internal-draft`, and release the first closed test in Play Console.
+- Do not edit the app in Play Console during a run: committing one side's changes
+  discards the other's.
+- A run stops rather than cancel a review Google has under way. When the review
+  is over, **Re-run failed jobs** sends the same bundle without building again.
+- The repository is public, and so are its logs and artifacts. Keep crash figures,
+  ratings and testers' addresses out of them.
+- To cut the access off, remove the service account in Play Console or delete its
+  key in Google Cloud.
 
 ## Also required by Google Play
 

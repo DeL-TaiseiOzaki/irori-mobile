@@ -26,6 +26,16 @@ test('each listing fits Google Play’s limits', () => {
   }
 });
 
+test('the release notes cover each listing within Google Play’s limit', () => {
+  const notes = path.join(store, 'release-notes');
+  expect(readdirSync(notes).sort()).toEqual(['en-US.txt', 'ja-JP.txt']);
+  for (const file of readdirSync(notes)) {
+    const text = readFileSync(path.join(notes, file), 'utf8').trim();
+    expect(text.length).toBeGreaterThan(0);
+    expect([file, [...text].length <= 500]).toEqual([file, true]);
+  }
+});
+
 function png(file: string) {
   const data = readFileSync(path.join(store, 'graphics', file));
   expect(data.subarray(1, 4).toString('ascii')).toBe('PNG');

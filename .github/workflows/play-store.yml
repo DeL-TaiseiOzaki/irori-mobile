@@ -1,0 +1,76 @@
+name: Manage irori on Google Play
+
+# Reads or changes what Google Play already holds for the app (store/PLAY.md, section 8).
+#
+#   status             tracks, uploaded versionCodes, and how the listing differs from store/
+#   push-listing       sends the texts and graphics in store/ to the store listing
+#   promote-to-closed  copies the internal testing release to closed testing
+#
+# Production has no task here, and the service account has no permission for it: the owner releases
+# to production in Play Console. This repository is public and so are its logs, so nothing here
+# prints ratings, crash figures or testers.
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: What to do. "status" changes nothing.
+        required: true
+        type: choice
+        options: [status, push-listing, promote-to-closed]
+        default: status
+
+permissions:
+  contents: read
+
+# Google Play discards an open edit when another one is committed.
+concurrency:
+  group: google-play
+  cancel-in-progress: false
+
+env:
+  GPC_APP: io.github.deltaiseiozaki.irori
+
+jobs:
+  play:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: google-play
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/google-play-cli
+      # gpc reads images from <locale>/<image type>/.
+      - name: Lay out the store graphics
+        run: |
+          for locale in ja-JP en-US; do
+            mkdir -p "$RUNNER_TEMP/images/$locale/icon" "$RUNNER_TEMP/images/$locale/featureGraphic"
+            cp store/graphics/icon-512.png "$RUNNER_TEMP/images/$locale/icon/"
+            cp "store/graphics/feature-graphic-$locale.png" "$RUNNER_TEMP/images/$locale/featureGraphic/"
+          done
+      - name: Show what Google Play holds
+        if: inputs.task == 'status'
+        env:
+          GPC_SERVICE_ACCOUNT: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          gpc releases status --ci
+          gpc bundles list --ci
+          gpc listings push --dir store/listing --dry-run --ci
+          gpc listings images sync --dir "$RUNNER_TEMP/images" --delete --dry-run --ci
+      # --error-if-in-review stops instead of cancelling a review Google has under way, which is
+      # the API's default. The texts always commit, so once they are through, the only review the
+      # images can meet is the one the texts just started; they join it by the default.
+      # --delete replaces an image type only where the layout above has a folder for it, so
+      # screenshots added in Play Console stay.
+      - name: Send the store listing
+        if: inputs.task == 'push-listing'
+        env:
+          GPC_SERVICE_ACCOUNT: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          gpc listings push --dir store/listing --error-if-in-review --ci
+          gpc listings images sync --dir "$RUNNER_TEMP/images" --delete --ci
+      - name: Promote internal testing to closed testing
+        if: inputs.task == 'promote-to-closed'
+        env:
+          GPC_SERVICE_ACCOUNT: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: gpc releases promote --from internal --to alpha --error-if-in-review --ci

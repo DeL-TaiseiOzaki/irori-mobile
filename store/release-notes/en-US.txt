@@ -1,0 +1,5 @@
+Agent replies now read like a page.
+• Formulas are typeset
+• Headings are sized by level
+• Pictures in a reply are shown, and open full screen when tapped (desktop 0.3.92 or later)
+• Code has a copy button

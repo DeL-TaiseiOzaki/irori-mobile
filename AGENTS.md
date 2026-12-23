@@ -15,4 +15,5 @@ In the shared development workspace, follow the workspace AGENTS.md as well.
   Use disposable test data. Real device tests and signing require owner approval.
 - Keep pairing links, user data, credentials, upload keys and generated native
   projects out of Git. The [Google Play guide](store/PLAY.md) describes the
-  owner-managed signing and submission steps.
+  owner-managed signing and submission steps. Dispatch a workflow that changes
+  Google Play only when the owner asks for that release or listing update.
