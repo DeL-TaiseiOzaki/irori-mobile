@@ -63,7 +63,7 @@ desktop's dependencies.
 For a fresh checkout, start in the directory that will hold both repositories.
 
 ```sh
-git clone --depth 1 --branch v0.3.88-preview.1 https://github.com/DeL-TaiseiOzaki/irori.git
+git clone --depth 1 --branch v0.3.92-preview.1 https://github.com/DeL-TaiseiOzaki/irori.git
 git clone https://github.com/DeL-TaiseiOzaki/irori-mobile.git
 (cd irori && npm ci --ignore-scripts)
 cd irori-mobile
