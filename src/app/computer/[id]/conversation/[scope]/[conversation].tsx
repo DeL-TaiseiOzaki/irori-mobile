@@ -5,6 +5,7 @@ import { L } from '../../../../../core/i18n';
 import { transcript } from '../../../../../core/transcript';
 import { Composer, KeyboardSpace } from '../../../../../ui/composer';
 import { Busy, ConnectionBanner } from '../../../../../ui/kit';
+import { ReplyImages } from '../../../../../ui/reply-image';
 import { RequestCard } from '../../../../../ui/request-card';
 import { useSession, useSessionState } from '../../../../../ui/session';
 import { usePalette } from '../../../../../ui/theme';
@@ -17,7 +18,11 @@ import { TranscriptRow } from '../../../../../ui/transcript-view';
  */
 
 export default function Conversation() {
-  const { scope, conversation: conversationId, workspace } = useLocalSearchParams<{
+  const {
+    scope,
+    conversation: conversationId,
+    workspace,
+  } = useLocalSearchParams<{
     scope: string;
     conversation: string;
     workspace?: string;
@@ -39,6 +44,15 @@ export default function Conversation() {
 
   // The list is drawn upside down so that it starts, and stays, at its newest line.
   const items = useMemo(() => transcript(open?.events ?? []).reverse(), [open?.events]);
+  const online = state.connection === 'connected';
+  const images = useMemo(
+    () => ({
+      load: (src: string, reply?: string) =>
+        session.image(scope, conversationId, src, { reply, workspaceId: workspace }),
+      online,
+    }),
+    [session, scope, conversationId, workspace, online],
+  );
   const title =
     open?.title ??
     session.conversationTitle(scope, conversationId, workspace) ??
@@ -74,32 +88,36 @@ export default function Conversation() {
           <Busy size="large" />
         </View>
       ) : (
-        <FlatList
-          inverted
-          data={items}
-          keyExtractor={(item) => item.key}
-          renderItem={({ item }) => <TranscriptRow item={item} />}
-          contentContainerStyle={styles.log}
-          accessibilityLabel={L('会話', 'Conversation')}
-          keyboardShouldPersistTaps="handled"
-          ListHeaderComponent={
-            open?.running ? (
-              <View style={styles.working}>
-                <Busy />
-              </View>
-            ) : undefined
-          }
-          ListFooterComponent={
-            open?.earlier ? (
-              <Text style={[styles.earlier, { color: palette.tx2 }]}>
-                {L(
-                  `それより前の ${open.earlier} 件はパソコンで見られます。`,
-                  `${open.earlier} earlier events are on the computer.`,
-                )}
-              </Text>
-            ) : undefined
-          }
-        />
+        <ReplyImages.Provider value={images}>
+          <FlatList
+            inverted
+            data={items}
+            keyExtractor={(item) => item.key}
+            renderItem={({ item, index }) => (
+              <TranscriptRow item={item} live={index === 0 && !!open?.running} />
+            )}
+            contentContainerStyle={styles.log}
+            accessibilityLabel={L('会話', 'Conversation')}
+            keyboardShouldPersistTaps="handled"
+            ListHeaderComponent={
+              open?.running ? (
+                <View style={styles.working}>
+                  <Busy />
+                </View>
+              ) : undefined
+            }
+            ListFooterComponent={
+              open?.earlier ? (
+                <Text style={[styles.earlier, { color: palette.tx2 }]}>
+                  {L(
+                    `それより前の ${open.earlier} 件はパソコンで見られます。`,
+                    `${open.earlier} earlier events are on the computer.`,
+                  )}
+                </Text>
+              ) : undefined
+            }
+          />
+        </ReplyImages.Provider>
       )}
       {open?.requests.length ? (
         <ScrollView

@@ -130,6 +130,97 @@ const mdReplyEn = [
   '| Integration | PASS | 22 |',
 ].join('\n');
 
+/** What a reply can show, for the look of a whole one. */
+const pageReply = String.raw`# ロジスティック回帰の要点
+
+二値分類で最初に試すモデルです。入力 $\bm{x} \in \mathbb{R}^d$ に対して、確率を $\sigma(z) = \frac{1}{1 + e^{-z}}$ で表します。学習率は $\eta = 0.1$、費用は月 $20 です。
+
+## 1. 損失関数
+
+負の対数尤度を最小にします。
+
+$$
+\mathcal{L}(\bm{w}) = -\frac{1}{N} \sum_{i=1}^{N} \Bigl[ y_i \log \hat{y}_i + (1 - y_i) \log (1 - \hat{y}_i) \Bigr]
+$$
+
+勾配は次のとおりです。
+
+\[
+\begin{aligned}
+\nabla_{\bm{w}} \mathcal{L} &= \frac{1}{N} \sum_{i=1}^{N} (\hat{y}_i - y_i)\, \bm{x}_i \\
+&= \frac{1}{N} X^\top (\hat{\bm{y}} - \bm{y})
+\end{aligned}
+\]
+
+### 学習の推移
+
+![検証損失は 30 エポックで下げ止まる](figures/loss.png)
+
+#### 気づいたこと
+
+1. **過学習**は小さい
+2. 閾値 $\tau$ を動かすと再現率が変わる
+   - $\tau = 0.5$: 標準
+   - $\tau = 0.3$: 見逃しを減らす
+3. 正則化は [scikit-learn](https://scikit-learn.org) の \`C\` で決める
+
+| 指標 | 定義 | 値 |
+| :--- | :---: | ---: |
+| 適合率 | $\frac{TP}{TP + FP}$ | 0.91 |
+| 再現率 | $\frac{TP}{TP + FN}$ | 0.87 |
+
+> **注意** クラスの比が $1:10$ を超えるときは重みを付けます。
+
+\`\`\`python
+def sigmoid(z):
+    return 1 / (1 + np.exp(-z))
+\`\`\`
+
+\`\`\`diff
+-model = LogisticRegression()
++model = LogisticRegression(C=0.5, class_weight="balanced")
+\`\`\`
+
+- [x] 学習と評価
+- [ ] 本番データで確認
+
+$$
+f(x) = \begin{cases} \sqrt{x^2 + \dfrac{1}{x}} & x > 0 \\ 0 & \text{それ以外} \end{cases} \qquad \left\{ \begin{matrix} 1 \\ 2 \\ 3 \\ 4 \\ 5 \end{matrix} \right. \xrightarrow{\text{とても長い写像の名前}} \overbrace{a + b + c + d}^{n}
+$$`.replace(/\\`/g, '`');
+
+/** A chart like the ones an agent saves beside its reply. */
+function lossChart() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 960;
+  canvas.height = 540;
+  const pen = canvas.getContext('2d')!;
+  pen.fillStyle = '#ffffff';
+  pen.fillRect(0, 0, 960, 540);
+  pen.strokeStyle = '#d4d4d4';
+  for (let y = 60; y <= 480; y += 84) {
+    pen.beginPath();
+    pen.moveTo(70, y);
+    pen.lineTo(920, y);
+    pen.stroke();
+  }
+  [
+    ['#1b1b1b', 0.045, 0],
+    ['#8a8a8a', 0.035, 60],
+  ].forEach(([color, rate, floor]) => {
+    pen.strokeStyle = String(color);
+    pen.lineWidth = 5;
+    pen.beginPath();
+    for (let step = 0; step <= 60; step++) {
+      const y = 470 - Number(floor) - (390 - Number(floor)) * Math.exp(-Number(rate) * step * 1.6);
+      if (step) pen.lineTo(70 + step * 14.1, y);
+      else pen.moveTo(70, y);
+    }
+    pen.stroke();
+  });
+  return canvas.toDataURL('image/png');
+}
+
+const replyScreen = screenName === 'reply';
 const sampleEvents: AgentEvent[] = [
   {
     id: 'u1',
@@ -184,6 +275,18 @@ const permissionRequest: AgentEvent = {
   type: 'permission',
   requestId: 'req-1',
   text: 'Run: npm run typecheck && npm test',
+};
+
+const replyEvents = sampleEvents
+  .slice(0, 2)
+  .map((event) => (event.role === 'user' ? event : { ...event, text: pageReply }));
+const conversationState = {
+  title: 'Weekly review',
+  loading: false,
+  running: !replyScreen,
+  earlier: 0,
+  events: replyScreen ? replyEvents : sampleEvents,
+  requests: replyScreen ? [] : [permissionRequest],
 };
 
 class PreviewSession {
@@ -256,17 +359,12 @@ class PreviewSession {
         ],
       },
       conversation:
-        screenName === 'conversation'
+        screenName === 'conversation' || replyScreen
           ? {
               scopeId: 'irori-1',
               workspaceId: 'ws-lab',
               conversationId: 'conv-1',
-              loading: false,
-              title: 'Weekly review',
-              running: true,
-              earlier: 0,
-              events: sampleEvents,
-              requests: [permissionRequest],
+              ...conversationState,
             }
           : undefined,
     };
@@ -301,17 +399,13 @@ class PreviewSession {
         scopeId,
         workspaceId,
         conversationId,
-        loading: false,
-        title: 'Weekly review',
-        running: true,
-        earlier: 0,
-        events: sampleEvents,
-        requests: [permissionRequest],
+        ...conversationState,
       },
     };
     for (const listener of this.listeners) listener();
   };
   leave() {}
+  image = async () => lossChart();
   send = async () => ({ conversationId: 'conv-1', queued: false });
   respond = async () => {};
   cancel = async () => {};
@@ -324,7 +418,7 @@ function App() {
   const params: Record<string, string> =
     screenName === 'workspace'
       ? { id: 'dev-1', workspace: 'ws-lab' }
-      : screenName === 'conversation'
+      : screenName === 'conversation' || replyScreen
         ? { id: 'dev-1', scope: 'irori-1', conversation: 'conv-1', workspace: 'ws-lab' }
         : screenName === 'new'
           ? { id: 'dev-1', scope: 'irori-1', workspace: 'ws-lab' }
@@ -343,7 +437,7 @@ function App() {
 
   let screen: React.ReactNode = <Home />;
   if (screenName === 'workspace') screen = <WorkspaceScreen />;
-  else if (screenName === 'conversation') screen = <Conversation />;
+  else if (screenName === 'conversation' || replyScreen) screen = <Conversation />;
   else if (screenName === 'new') screen = <NewConversation />;
 
   React.useEffect(() => {

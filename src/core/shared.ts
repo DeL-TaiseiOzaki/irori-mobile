@@ -70,6 +70,14 @@ export type MobileRemoteEvent =
   | { type: 'ping' }
   | { type: 'closed'; reason: 'revoked' | 'off' };
 
+/** An image a reply shows, as desktop >= 0.3.92 answers the `image` operation. */
+export interface MobileRemoteImage {
+  /** Its MIME type. */
+  type: string;
+  /** Its bytes in base64. */
+  data: string;
+}
+
 /** Validates that a link target is an ordinary http(s) URL (matching desktop links.ts). */
 export function safeWebUrl(value: string): string | undefined {
   if (!value || value.length > 2048) return undefined;

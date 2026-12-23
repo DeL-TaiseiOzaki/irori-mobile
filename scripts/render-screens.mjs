@@ -55,7 +55,10 @@ async function bundleHarness() {
     name: 'irori-mobile-rn-shim',
     setup(build) {
       build.onResolve(
-        { filter: /^(react-native|expo-router|react-native-safe-area-context)$/ },
+        {
+          filter:
+            /^(react-native|expo-router|react-native-safe-area-context|react-native-svg|expo-clipboard)$/,
+        },
         () => ({ path: shimPath }),
       );
       build.onResolve({ filter: /^\.\.\/.*\/ui\/computers$/ }, () => ({ path: shimPath }));
@@ -224,6 +227,19 @@ async function main() {
         `new-conversation-${theme}.png`,
         lang === 'ja' ? '5. 新しい会話' : '5. New Conversation',
       );
+
+      // A long reply, on a phone tall enough to show it whole.
+      await page.setViewportSize({ width: 390, height: 2650 });
+      await shot('reply', `reply-${theme}.png`, 'Reply', async () => {
+        await page.locator('[data-testid="reply-image"] img').waitFor({ timeout: 3000 });
+        await page.waitForTimeout(80);
+      });
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.getByTestId('reply-image').click();
+      await page.getByTestId('reply-image-close').waitFor({ timeout: 3000 });
+      const picture = path.join(outDir, `reply-image-${theme}.png`);
+      await page.screenshot({ path: picture });
+      written.push(picture);
 
       // Smoke-test expanding the tool step inside the real Conversation screen.
       await page.goto(`${baseUrl}/?screen=conversation&theme=${theme}&lang=${lang}`);
