@@ -17,9 +17,10 @@ import { TranscriptRow } from '../../../../../ui/transcript-view';
  */
 
 export default function Conversation() {
-  const { scope, conversation: conversationId } = useLocalSearchParams<{
+  const { scope, conversation: conversationId, workspace } = useLocalSearchParams<{
     scope: string;
     conversation: string;
+    workspace?: string;
   }>();
   const palette = usePalette();
   const toast = useToast();
@@ -29,14 +30,19 @@ export default function Conversation() {
     state.conversation?.conversationId === conversationId ? state.conversation : undefined;
 
   useEffect(() => {
-    void session.open(scope, conversationId).catch((error) => toast(messageOf(error)));
+    const opening = workspace
+      ? session.open(scope, conversationId, workspace)
+      : session.open(scope, conversationId);
+    void opening.catch((error) => toast(messageOf(error)));
     return () => session.leave(conversationId);
-  }, [session, scope, conversationId, toast]);
+  }, [session, scope, conversationId, workspace, toast]);
 
   // The list is drawn upside down so that it starts, and stays, at its newest line.
   const items = useMemo(() => transcript(open?.events ?? []).reverse(), [open?.events]);
   const title =
-    open?.title ?? session.conversationTitle(scope, conversationId) ?? L('会話', 'Conversation');
+    open?.title ??
+    session.conversationTitle(scope, conversationId, workspace) ??
+    L('会話', 'Conversation');
 
   return (
     <KeyboardSpace>
@@ -48,11 +54,12 @@ export default function Conversation() {
               <Pressable
                 accessibilityRole="button"
                 hitSlop={8}
-                onPress={() =>
-                  void session
-                    .cancel(scope, conversationId)
-                    .catch((error) => toast(messageOf(error)))
-                }
+                onPress={() => {
+                  const cancelling = workspace
+                    ? session.cancel(scope, conversationId, workspace)
+                    : session.cancel(scope, conversationId);
+                  void cancelling.catch((error) => toast(messageOf(error)));
+                }}
                 style={[styles.stop, { borderColor: palette.hair2 }]}
                 testID="stop"
               >
@@ -112,7 +119,12 @@ export default function Conversation() {
       <Composer
         placeholder={L('指示を書く…', 'Write an instruction…')}
         onSend={async (prompt) => {
-          const result = await session.send({ scopeId: scope, conversationId, prompt });
+          const result = await session.send({
+            scopeId: scope,
+            ...(workspace && { workspaceId: workspace }),
+            conversationId,
+            prompt,
+          });
           if (result.queued)
             toast(
               L('実行中のため、終わったあとに送ります。', 'Queued: it is sent when the run ends.'),

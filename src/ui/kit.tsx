@@ -161,6 +161,48 @@ export function Button(props: {
   );
 }
 
+/** A minimal segmented control styled in the app's neutral theme. */
+export function Segmented<T extends string>(props: {
+  options: { value: T; label: string }[];
+  value: T;
+  onChange: (value: T) => void;
+  testIDPrefix?: string;
+}) {
+  const palette = usePalette();
+  return (
+    <View
+      accessibilityRole="tablist"
+      style={[styles.segmented, { backgroundColor: palette.muted, borderColor: palette.hair }]}
+    >
+      {props.options.map((option) => {
+        const active = option.value === props.value;
+        return (
+          <Pressable
+            key={option.value}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: active }}
+            onPress={() => props.onChange(option.value)}
+            testID={props.testIDPrefix ? `${props.testIDPrefix}-${option.value}` : undefined}
+            style={[
+              styles.segment,
+              active && { backgroundColor: palette.panel, borderColor: palette.hair },
+            ]}
+          >
+            <Text
+              style={[
+                styles.segmentText,
+                { color: active ? palette.tx : palette.tx2, fontWeight: active ? '600' : '500' },
+              ]}
+            >
+              {option.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 /** The connection, in the header's corner. */
 export function ConnectionStatus({ connection }: { connection: Connection }) {
   const palette = usePalette();
@@ -225,6 +267,27 @@ export const styles = StyleSheet.create({
   status: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   dot: { width: 8, height: 8, borderRadius: 4 },
   statusText: { fontSize: 12 },
+  segmented: {
+    flexDirection: 'row',
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: 3,
+    gap: 3,
+    marginHorizontal: 16,
+    marginTop: 10,
+    marginBottom: 4,
+  },
+  segment: {
+    flex: 1,
+    minHeight: 34,
+    borderRadius: 8,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'transparent',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 10,
+  },
+  segmentText: { fontSize: 13.5 },
 });
 
 /** What a connection failure says to the person; undefined for a failure of another kind. */

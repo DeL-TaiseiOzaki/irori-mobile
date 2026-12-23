@@ -11,7 +11,7 @@ export type TranscriptPart = { code: boolean; text: string };
 
 export type TranscriptItem =
   | { kind: 'user'; key: string; text: string }
-  | { kind: 'agent'; key: string; parts: TranscriptPart[] }
+  | { kind: 'agent'; key: string; text: string; parts: TranscriptPart[] }
   | {
       kind: 'tool';
       key: string;
@@ -54,7 +54,8 @@ export function transcript(events: AgentEvent[]): TranscriptItem[] {
     switch (event.type) {
       case 'text': {
         const parts = textParts(event.text);
-        if (parts.length) items.push({ kind: 'agent', key: keyOf(event, index), parts });
+        if (parts.length)
+          items.push({ kind: 'agent', key: keyOf(event, index), text: event.text, parts });
         return;
       }
       case 'tool': {

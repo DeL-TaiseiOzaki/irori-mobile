@@ -14,15 +14,21 @@ import { usePalette } from '../../../../ui/theme';
  */
 
 export default function NewConversation() {
-  const { id, scope } = useLocalSearchParams<{ id: string; scope: string }>();
+  const { id, scope, workspace } = useLocalSearchParams<{
+    id: string;
+    scope: string;
+    workspace?: string;
+  }>();
   const palette = usePalette();
   const router = useRouter();
   const session = useSession();
   const state = useSessionState();
   const agents = state.hello?.agents.filter((agent) => agent.available) ?? [];
-  const recent = state.rows[scope]?.[0]?.agent;
+  const isIrori = !!workspace && session.isIroriAgent(scope);
+  const recent = session.rowsOf(scope, workspace)?.[0]?.agent;
   const [picked, setPicked] = useState<AgentId>();
   const agent = picked ?? (agents.some((item) => item.id === recent) ? recent : agents[0]?.id);
+  const workspaceLabel = session.workspaceName(workspace) ?? L('ワークスペース', 'Workspace');
 
   return (
     <KeyboardSpace>
@@ -31,10 +37,15 @@ export default function NewConversation() {
         <ConnectionBanner connection={state.connection} problem={state.problem} />
         {agents.length ? (
           <Text style={[styles.hint, { color: palette.tx2 }]}>
-            {L(
-              `${session.vaultName(scope)} の vault agent と新しい会話を始めます。標準のアクセスで実行され、許可の確認はこの画面に届きます。`,
-              `Starts a new conversation with ${session.vaultName(scope)}’s vault agent. It runs in the standard access, and its permission requests come here.`,
-            )}
+            {isIrori
+              ? L(
+                  `${workspaceLabel} の irori agent と新しい会話を始めます。ワークスペース内の vault を横断して作業できます。`,
+                  `Starts a new conversation with ${workspaceLabel}’s irori agent. It can coordinate across the vaults in this workspace.`,
+                )
+              : L(
+                  `${session.vaultName(scope)} の vault agent と新しい会話を始めます。標準のアクセスで実行され、許可の確認はこの画面に届きます。`,
+                  `Starts a new conversation with ${session.vaultName(scope)}’s vault agent. It runs in the standard access, and its permission requests come here.`,
+                )}
           </Text>
         ) : (
           <Empty
@@ -78,10 +89,20 @@ export default function NewConversation() {
           }
           onSend={async (prompt) => {
             if (!agent) return;
-            const result = await session.send({ scopeId: scope, agent, prompt });
+            const result = await session.send({
+              scopeId: scope,
+              ...(workspace && { workspaceId: workspace }),
+              agent,
+              prompt,
+            });
             router.replace({
               pathname: '/computer/[id]/conversation/[scope]/[conversation]',
-              params: { id, scope, conversation: result.conversationId },
+              params: {
+                id,
+                scope,
+                conversation: result.conversationId,
+                ...(workspace && { workspace }),
+              },
             });
           }}
         />

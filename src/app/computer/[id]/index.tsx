@@ -1,7 +1,13 @@
 import { Stack, useLocalSearchParams, useRouter, type Href } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text } from 'react-native';
 import { L } from '../../../core/i18n';
+import {
+  activityLocation,
+  workspaceRequestCount,
+  workspaceRunCount,
+  workspacesOf,
+} from '../../../core/workspaces';
 import { useComputers } from '../../../ui/computers';
 import {
   Badge,
@@ -18,7 +24,7 @@ import { useSession, useSessionState } from '../../../ui/session';
 import { usePalette } from '../../../ui/theme';
 import { messageOf, useToast } from '../../../ui/toast';
 
-/* A computer at a glance: what waits for an answer, what runs, and its vaults. */
+/* A computer at a glance: what waits for an answer, what runs, and its workspaces. */
 
 export default function Home() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -33,13 +39,26 @@ export default function Home() {
 
   useEffect(() => session.loadRunTitles(), [session, activity.runs]);
 
-  const target = (scopeId: string, conversationId?: string): Href =>
-    conversationId
-      ? {
-          pathname: '/computer/[id]/conversation/[scope]/[conversation]',
-          params: { id, scope: scopeId, conversation: conversationId },
-        }
-      : { pathname: '/computer/[id]/vault/[scope]', params: { id, scope: scopeId } };
+  const grouped = useMemo(() => (hello ? workspacesOf(hello) : undefined), [hello]);
+  const iroriScopeId = hello?.iroriAgent?.scopeId;
+
+  const target = (scopeId: string, conversationId?: string, workspaceId?: string): Href => {
+    if (conversationId) {
+      return {
+        pathname: '/computer/[id]/conversation/[scope]/[conversation]',
+        params: {
+          id,
+          scope: scopeId,
+          conversation: conversationId,
+          ...(workspaceId && { workspace: workspaceId }),
+        },
+      };
+    }
+    if (iroriScopeId && scopeId === iroriScopeId && workspaceId) {
+      return { pathname: '/computer/[id]/workspace/[workspace]', params: { id, workspace: workspaceId } };
+    }
+    return { pathname: '/computer/[id]/vault/[scope]', params: { id, scope: scopeId } };
+  };
 
   const refresh = async () => {
     setRefreshing(true);
@@ -83,7 +102,9 @@ export default function Home() {
             <Pressable
               key={request.requestId}
               accessibilityRole="button"
-              onPress={() => router.push(target(request.scopeId, request.conversationId))}
+              onPress={() =>
+                router.push(target(request.scopeId, request.conversationId, request.workspaceId))
+              }
               style={({ pressed }) => [
                 styles.card,
                 { backgroundColor: palette.warn, borderColor: palette.warnLine },
@@ -91,7 +112,7 @@ export default function Home() {
               ]}
             >
               <Text style={[styles.eyebrow, { color: palette.tx2 }]}>
-                {`${session.vaultName(request.scopeId) ?? ''} · ${
+                {`${activityLocation(request, hello)} · ${
                   request.type === 'question' ? L('質問', 'Question') : L('許可', 'Permission')
                 }`}
               </Text>
@@ -111,47 +132,88 @@ export default function Home() {
                 first={index === 0}
                 leading={<Busy />}
                 title={
-                  session.conversationTitle(run.scopeId, run.conversationId) ??
+                  session.conversationTitle(run.scopeId, run.conversationId, run.workspaceId) ??
                   L('会話', 'Conversation')
                 }
-                meta={session.vaultName(run.scopeId)}
-                onPress={() => router.push(target(run.scopeId, run.conversationId))}
+                meta={activityLocation(run, hello)}
+                onPress={() => router.push(target(run.scopeId, run.conversationId, run.workspaceId))}
               />
             ))}
           </List>
         </Section>
       ) : null}
-      <Section title="vault">
-        {hello ? (
-          hello.vaults.length ? (
+      <Section title={L('ワークスペース', 'Workspaces')}>
+        {grouped ? (
+          grouped.workspaces.length ? (
             <List>
-              {hello.vaults.map((vault, index) => {
-                const active = activity.runs.filter((run) => run.scopeId === vault.scopeId).length;
+              {grouped.workspaces.map((ws, index) => {
+                const active = workspaceRunCount(ws, activity, iroriScopeId);
+                const waiting = workspaceRequestCount(ws, activity, iroriScopeId);
+                const vaultSummary = ws.vaults.length
+                  ? ws.vaults.map((vault) => vault.name).join(' · ')
+                  : L('vault なし', 'No vaults');
                 return (
                   <Row
-                    key={vault.scopeId}
+                    key={ws.id}
                     first={index === 0}
-                    leading={<Tile text={vault.name} />}
-                    title={vault.name}
-                    meta={vault.workspaces.join(' · ')}
+                    leading={<Tile text={ws.name} />}
+                    title={ws.name}
+                    meta={vaultSummary}
                     trailing={
-                      active ? (
+                      waiting ? (
+                        <Badge text={L(`${waiting} 件回答待ち`, `${waiting} waiting`)} />
+                      ) : active ? (
                         <Badge text={L(`${active} 件実行中`, `${active} running`)} />
                       ) : undefined
                     }
-                    onPress={() => router.push(target(vault.scopeId))}
-                    testID={`vault-${vault.scopeId}`}
+                    onPress={() =>
+                      router.push({
+                        pathname: '/computer/[id]/workspace/[workspace]',
+                        params: { id, workspace: ws.id },
+                      })
+                    }
+                    testID={`workspace-${ws.id}`}
                   />
                 );
               })}
             </List>
           ) : (
-            <Empty text={L('このパソコンの vault はありません。', 'No vaults on this computer.')} />
+            <Empty
+              text={
+                grouped.unassignedVaults.length
+                  ? L('ワークスペースはまだありません。', 'No workspaces yet.')
+                  : L('このパソコンのワークスペースや vault はありません。', 'No workspaces or vaults on this computer.')
+              }
+            />
           )
         ) : (
           <Empty text={L('読み込んでいます…', 'Loading…')} />
         )}
       </Section>
+      {grouped?.unassignedVaults.length ? (
+        <Section title={L('ワークスペース外の vault', 'Other vaults')}>
+          <List>
+            {grouped.unassignedVaults.map((vault, index) => {
+              const active = activity.runs.filter((run) => run.scopeId === vault.scopeId).length;
+              return (
+                <Row
+                  key={vault.scopeId}
+                  first={index === 0}
+                  leading={<Tile text={vault.name} />}
+                  title={vault.name}
+                  trailing={
+                    active ? (
+                      <Badge text={L(`${active} 件実行中`, `${active} running`)} />
+                    ) : undefined
+                  }
+                  onPress={() => router.push(target(vault.scopeId))}
+                  testID={`vault-${vault.scopeId}`}
+                />
+              );
+            })}
+          </List>
+        </Section>
+      ) : null}
     </ScrollView>
   );
 }
