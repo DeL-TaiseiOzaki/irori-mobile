@@ -10,6 +10,7 @@ import {
   type MobileRemoteActivity,
   type MobileRemoteEvent,
   type MobileRemoteHello,
+  type MobileRemoteImage,
   type RemoteConversation,
   type RemoteCredential,
   type SocketFactory,
@@ -84,6 +85,11 @@ export interface SessionOptions {
 
 /** Events of the open conversation kept in memory, newest last. */
 const eventWindow = 400;
+/** Characters of images kept, as data URIs, and how many are fetched at a time. */
+const imageWindow = 24 * 1024 * 1024;
+const imageCalls = 2;
+/** What the desktop answers with; anything else is not drawn. */
+const imageType = /^image\/(?:png|jpeg|gif|webp)$/;
 
 export class RemoteSession {
   readonly client: RemoteClient;
@@ -100,6 +106,9 @@ export class RemoteSession {
   private rowsTimer?: ReturnType<typeof setTimeout>;
   private readonly titleLoads = new Set<string>();
   private loads = 0;
+  private readonly images = new Map<string, { uri: Promise<string>; size: number }>();
+  private readonly imageWaits: (() => void)[] = [];
+  private imagesRunning = 0;
   private readonly retry: [number, number];
   private readonly silence: number;
 
@@ -261,7 +270,8 @@ export class RemoteSession {
         void this.refresh().catch(() => {});
         // What happened while the stream was down reaches the screen as it is now.
         if (this.state.conversation) void this.load().catch(() => {});
-        if (this.watched) void this.loadRows(this.watched.scopeId, this.watched.workspaceId).catch(() => {});
+        if (this.watched)
+          void this.loadRows(this.watched.scopeId, this.watched.workspaceId).catch(() => {});
         return;
       case 'closed':
         if (event.reason === 'revoked') return this.unpair();
@@ -577,5 +587,71 @@ export class RemoteSession {
         ...(workspaceId && { workspaceId }),
       }),
     );
+  }
+
+  /**
+   * An image a reply of the conversation shows, as a data URI: `src` as the reply
+   * writes it, and `reply` that reply, since an agent may draw a file anew for a later
+   * one. The desktop reads only what the conversation's replies name; one it cannot
+   * show, or a desktop from before 0.3.92, rejects.
+   */
+  image(
+    scopeId: string,
+    conversationId: string,
+    src: string,
+    { reply = '', workspaceId }: { reply?: string; workspaceId?: string } = {},
+  ) {
+    const key = JSON.stringify([scopeId, workspaceId ?? '', conversationId, reply, src]);
+    const known = this.images.get(key);
+    if (known) {
+      this.images.delete(key);
+      this.images.set(key, known);
+      return known.uri;
+    }
+    const entry = { uri: this.fetchImage(scopeId, conversationId, src, workspaceId), size: 0 };
+    this.images.set(key, entry);
+    entry.uri.then(
+      (uri) => {
+        entry.size = uri.length;
+        let total = 0;
+        for (const { size } of this.images.values()) total += size;
+        for (const [other, { size }] of this.images) {
+          if (total <= imageWindow || other === key) break;
+          this.images.delete(other);
+          total -= size;
+        }
+      },
+      // Asked for again, it is fetched again: the reply may have been on its way.
+      () => this.images.delete(key),
+    );
+    return entry.uri;
+  }
+
+  private async fetchImage(
+    scopeId: string,
+    conversationId: string,
+    src: string,
+    workspaceId?: string,
+  ) {
+    if (this.imagesRunning >= imageCalls)
+      await new Promise<void>((resolve) => this.imageWaits.push(resolve));
+    else this.imagesRunning++;
+    try {
+      const image = await this.call(() =>
+        this.callRaw<MobileRemoteImage>('image', {
+          scopeId,
+          ...(workspaceId && { workspaceId }),
+          conversationId,
+          src,
+        }),
+      );
+      if (!imageType.test(image.type)) throw new Error('Not an image the app draws.');
+      return `data:${image.type};base64,${image.data}`;
+    } finally {
+      // The next one waiting takes this call's place.
+      const next = this.imageWaits.shift();
+      if (next) next();
+      else this.imagesRunning--;
+    }
   }
 }

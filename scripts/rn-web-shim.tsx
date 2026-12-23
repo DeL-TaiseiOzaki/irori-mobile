@@ -3,6 +3,7 @@ import React, {
   forwardRef,
   useContext,
   useEffect,
+  useId,
   useImperativeHandle,
   useRef,
   type CSSProperties,
@@ -206,10 +207,13 @@ export const View = forwardRef<
       cb(rect?.left ?? 0, rect?.top ?? 0, rect?.width ?? 0, rect?.height ?? 0);
     },
   }) as unknown as HTMLElement);
+  // A view in a line of text stands on its baseline, as Android places it.
+  const inText = useContext(InTextContext);
   const css = rnToCss(props.style, {
-    display: 'flex',
+    display: inText ? 'inline-block' : 'flex',
     flexDirection: 'column',
     boxSizing: 'border-box',
+    position: 'relative',
     minWidth: 0,
     minHeight: 0,
   });
@@ -227,7 +231,7 @@ export const View = forwardRef<
           : undefined
       }
     >
-      {props.children}
+      <InTextContext.Provider value={false}>{props.children}</InTextContext.Provider>
     </div>
   );
 });
@@ -560,3 +564,53 @@ export function useComputers() {
     reload: async () => {},
   };
 }
+
+export function useWindowDimensions() {
+  return { width: window.innerWidth, height: window.innerHeight, scale: 1, fontScale: 1 };
+}
+
+export function Image(props: {
+  source: { uri: string };
+  style?: unknown;
+  resizeMode?: 'contain' | 'cover';
+  onLoad?: (event: { nativeEvent: { source: { width: number; height: number } } }) => void;
+  onError?: () => void;
+}) {
+  return (
+    <img
+      src={props.source.uri}
+      alt=""
+      style={rnToCss(props.style, { display: 'block', objectFit: props.resizeMode })}
+      onLoad={({ currentTarget: { naturalWidth: width, naturalHeight: height } }) =>
+        props.onLoad?.({ nativeEvent: { source: { width, height } } })
+      }
+      onError={props.onError}
+    />
+  );
+}
+
+export function Modal(props: { visible?: boolean; children?: ReactNode }) {
+  if (!props.visible) return null;
+  return (
+    <div style={{ position: 'fixed', inset: 0, zIndex: 10, display: 'flex', flexDirection: 'column' }}>
+      {props.children}
+    </div>
+  );
+}
+
+/** react-native-svg's: names are its own there, but the page's here, so each drawing gets its own. */
+export function SvgXml(props: { xml: string; width: number; height: number; color?: string }) {
+  const id = useId().replace(/[^\w]/g, '');
+  const xml = props.xml
+    .replace('<svg ', '<svg width="100%" height="100%" style="display:block" ')
+    .replace(/(id="|url\(#)(c\d+)/g, `$1${id}$2`);
+  return (
+    <div
+      style={{ width: props.width, height: props.height, color: props.color }}
+      dangerouslySetInnerHTML={{ __html: xml }}
+    />
+  );
+}
+
+/** expo-clipboard's. */
+export const setStringAsync = async () => true;

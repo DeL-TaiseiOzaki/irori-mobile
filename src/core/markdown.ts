@@ -1,3 +1,4 @@
+import { mathParts, takeMath, withMathSource, type ReplyMath } from './reply-math';
 import { safeWebUrl } from './shared';
 
 /*
@@ -16,6 +17,8 @@ export type MarkdownInline =
   | { type: 'del'; children: MarkdownInline[] }
   | { type: 'link'; label: MarkdownInline[]; url: string; safeUrl?: string }
   | { type: 'image'; alt: string; url: string }
+  /** A formula. `display` is one set apart from the text's line; `source` is as written. */
+  | { type: 'math'; tex: string; display: boolean; source: string }
   | { type: 'break' };
 
 export interface MarkdownListItem {
@@ -42,30 +45,10 @@ export type MarkdownBlock =
     }
   | { type: 'hr' };
 
-const isWordChar = (ch: string | undefined) =>
-  ch !== undefined && /[\p{L}\p{N}_]/u.test(ch);
+const isWordChar = (ch: string | undefined) => ch !== undefined && /[\p{L}\p{N}_]/u.test(ch);
 
-const ESCAPABLE = new Set([
-  '\\',
-  '`',
-  '*',
-  '_',
-  '{',
-  '}',
-  '[',
-  ']',
-  '(',
-  ')',
-  '#',
-  '+',
-  '-',
-  '.',
-  '!',
-  '|',
-  '~',
-  '<',
-  '>',
-]);
+/** What a backslash makes itself: every ASCII punctuation character. */
+const escapable = /[!-/:-@[-`{-~]/;
 
 function pushText(out: MarkdownInline[], value: string) {
   if (!value) return;
@@ -293,7 +276,7 @@ export function parseInline(src: string): MarkdownInline[] {
         i += 2;
         continue;
       }
-      if (ESCAPABLE.has(next)) {
+      if (escapable.test(next)) {
         pushText(out, next);
         i += 2;
         continue;
@@ -335,7 +318,7 @@ export function parseInline(src: string): MarkdownInline[] {
       continue;
     }
 
-    // Image `![alt](url)` -> kept as text-only node (no network image fetch).
+    // Image `![alt](url)`; what may be shown of it is the view's to decide.
     if (ch === '!' && src[i + 1] === '[') {
       const bracket = readBracketLabel(src, i + 1);
       if (bracket) {
@@ -544,7 +527,16 @@ function parseTableAlign(line: string): MarkdownAlign[] | undefined {
 
 function matchListItem(
   line: string,
-): { indent: number; ordered: boolean; start: number; marker: string; content: string; contentIndent: number } | undefined {
+):
+  | {
+      indent: number;
+      ordered: boolean;
+      start: number;
+      marker: string;
+      content: string;
+      contentIndent: number;
+    }
+  | undefined {
   const ul = UL_RE.exec(line);
   if (ul) {
     const indent = ul[1].length;
@@ -596,10 +588,113 @@ function normalizeTabs(line: string): string {
   return line.replace(/\t/g, '  ');
 }
 
-/** Parses Markdown text into blocks (streaming-safe for unclosed fences). */
-export function parseMarkdown(text: string): MarkdownBlock[] {
-  const lines = text.replace(/\r\n?/g, '\n').split('\n').map(normalizeTabs);
-  return parseBlocks(lines);
+/**
+ * Parses Markdown text into blocks (streaming-safe for unclosed fences). Formulas are
+ * taken out first, so nothing in them is read as Markdown, and put back as nodes.
+ * `live` is a reply still arriving, whose last formula may not have ended yet.
+ */
+export function parseMarkdown(text: string, live = false): MarkdownBlock[] {
+  const taken = takeMath(text.replace(/\r\n?/g, '\n'), live);
+  const blocks = parseBlocks(taken.text.split('\n').map(normalizeTabs));
+  return taken.math.length ? blocks.map((block) => placeInBlock(block, taken.math)) : blocks;
+}
+
+/** The nodes with each mark turned into its formula, or into its source where text is literal. */
+function placeMath(nodes: MarkdownInline[], math: ReplyMath[]): MarkdownInline[] {
+  return nodes.flatMap((node): MarkdownInline[] => {
+    switch (node.type) {
+      case 'text':
+        return mathParts(node.value, math).map((part) =>
+          typeof part === 'string' ? { type: 'text', value: part } : { type: 'math', ...part },
+        );
+      case 'code':
+        return [{ ...node, value: withMathSource(node.value, math) }];
+      case 'image':
+        return [
+          { ...node, alt: withMathSource(node.alt, math), url: withMathSource(node.url, math) },
+        ];
+      case 'link': {
+        const url = withMathSource(node.url, math);
+        const [only] = node.label;
+        // An address shown as itself is no place for a formula either.
+        const bare = node.label.length === 1 && only.type === 'text' && only.value === node.url;
+        const safeUrl = safeWebUrl(url);
+        return [
+          {
+            type: 'link',
+            label: bare ? [{ type: 'text', value: url }] : placeMath(node.label, math),
+            url,
+            ...(safeUrl && { safeUrl }),
+          },
+        ];
+      }
+      case 'strong':
+      case 'em':
+      case 'del':
+        return [{ ...node, children: placeMath(node.children, math) }];
+      case 'break':
+        return [node];
+    }
+    return [node];
+  });
+}
+
+function placeInBlock(block: MarkdownBlock, math: ReplyMath[]): MarkdownBlock {
+  switch (block.type) {
+    case 'heading':
+    case 'paragraph':
+      return { ...block, children: placeMath(block.children, math) };
+    case 'code':
+      return { ...block, value: withMathSource(block.value, math) };
+    case 'blockquote':
+      return { ...block, blocks: block.blocks.map((inner) => placeInBlock(inner, math)) };
+    case 'list':
+      return {
+        ...block,
+        items: block.items.map((item) => ({
+          ...item,
+          blocks: item.blocks.map((inner) => placeInBlock(inner, math)),
+        })),
+      };
+    case 'table':
+      return {
+        ...block,
+        header: block.header.map((cell) => placeMath(cell, math)),
+        rows: block.rows.map((row) => row.map((cell) => placeMath(cell, math))),
+      };
+    case 'hr':
+      return block;
+  }
+}
+
+/**
+ * A paragraph as the runs of text it holds and the nodes set apart between them,
+ * a formula or a picture, without the line breaks that stood around those.
+ */
+export function paragraphParts(
+  nodes: MarkdownInline[],
+  apart: (node: MarkdownInline) => boolean,
+): (MarkdownInline | MarkdownInline[])[] {
+  const parts: (MarkdownInline | MarkdownInline[])[] = [];
+  let run: MarkdownInline[] = [];
+  const empty = (node: MarkdownInline | undefined) =>
+    node?.type === 'break' || (node?.type === 'text' && !node.value.trim());
+  const flush = () => {
+    while (run.length && empty(run[0])) run.shift();
+    while (run.length && empty(run.at(-1))) run.pop();
+    if (run.length) parts.push(run);
+    run = [];
+  };
+  for (const node of nodes) {
+    if (!apart(node)) {
+      run.push(node);
+      continue;
+    }
+    flush();
+    parts.push(node);
+  }
+  flush();
+  return parts;
 }
 
 function parseBlocks(lines: string[]): MarkdownBlock[] {

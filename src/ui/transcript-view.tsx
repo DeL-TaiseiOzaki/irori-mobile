@@ -5,7 +5,7 @@ import type { TranscriptItem } from '../core/transcript';
 import { MarkdownView } from './markdown-view';
 import { mono, usePalette, type Palette } from './theme';
 
-/* One line of a conversation, as the phone page draws it. Everything stays text. */
+/* One line of a conversation. An agent's reply is set as a page; the rest stays text. */
 
 function Code({ text, palette }: { text: string; palette: Palette }) {
   return (
@@ -60,7 +60,14 @@ function Tool({
   );
 }
 
-export const TranscriptRow = memo(function TranscriptRow({ item }: { item: TranscriptItem }) {
+export const TranscriptRow = memo(function TranscriptRow({
+  item,
+  live = false,
+}: {
+  item: TranscriptItem;
+  /** The reply still arriving. */
+  live?: boolean;
+}) {
   const palette = usePalette();
   switch (item.kind) {
     case 'user':
@@ -74,7 +81,7 @@ export const TranscriptRow = memo(function TranscriptRow({ item }: { item: Trans
     case 'agent':
       return (
         <View style={styles.agent}>
-          <MarkdownView text={item.text} />
+          <MarkdownView text={item.text} live={live} reply={item.key} />
         </View>
       );
     case 'tool':
@@ -120,7 +127,7 @@ export const TranscriptRow = memo(function TranscriptRow({ item }: { item: Trans
 });
 
 const styles = StyleSheet.create({
-  text: { fontSize: 15.5, lineHeight: 23 },
+  text: { fontSize: 16, lineHeight: 25 },
   small: { fontSize: 12 },
   user: {
     alignSelf: 'flex-end',

@@ -29,11 +29,18 @@ The app opens the newest computer at launch. It follows the computer while it
 is on the screen and reconnects when you come back to it; there are no
 notifications.
 
+Replies are set as a page: headings by level, formulas (`$x$`, `\(x\)`, `$$…$$`,
+`\[…\]`), tables, code with a copy button, and the pictures a reply names in its
+vault, which open over the whole screen when pressed. Pictures need desktop 0.3.92
+or later; with an older one, their descriptions show instead. A picture on the web
+stays a link, so reading a conversation tells no server about it, and a Mermaid
+diagram shows as its source.
+
 ## Layout
 
 | Path | Holds |
 | --- | --- |
-| `src/core/` | Plain TypeScript: the session with one computer (`session.ts`), the pairing link, the transcript, answers to questions, the list of computers, a UTF-8 decoder. No React Native, so the integration tests run it against the real remote control service. |
+| `src/core/` | Plain TypeScript: the session with one computer (`session.ts`), the pairing link, the transcript, answers to questions, the list of computers, a UTF-8 decoder, Markdown (`markdown.ts`) and formulas (`reply-math.ts` finds them as the desktop does; `mathjax.ts` draws them as SVG). No React Native, so the integration tests run it against the real remote control service. |
 | `src/core/shared.ts` | The app's only imports from the desktop's `src/` cover the protocol and the event handling the window uses. |
 | `src/ui/` | Components and the providers for the computers and the session. |
 | `src/app/` | The screens, as Expo Router routes. |
@@ -74,7 +81,7 @@ npm run screens          # render real screens to PNG via Playwright Chromium
 ```
 
 `npm run screens` bundles the real screen components with `esbuild` and
-captures Light/Dark PNGs (individual screens plus a 4-screen `overview-*.png`
+captures Light/Dark PNGs (individual screens, a whole reply, plus a 4-screen `overview-*.png`
 contact sheet) using Playwright from the sibling `../irori/node_modules`, with
 no extra dependencies or Android emulator required. Pass `--out <dir>`,
 `--theme light|dark|both`, or `--lang ja|en` to customize the output. On

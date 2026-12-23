@@ -14,6 +14,7 @@ import { RemoteSession, type SessionState } from '../src/core/session';
 import { readPairingLink } from '../src/core/link';
 import { transcript } from '../src/core/transcript';
 import { answersOf, choose, chooseOther, emptyDraft } from '../src/core/answers';
+import { remoteOperations } from '../../irori/src/domain/remote-control';
 import { fixture, until } from '../../irori/tests/fixtures/remote-control-desktop';
 
 // The mobile app's own logic (src/core) against the desktop's real remote
@@ -341,4 +342,59 @@ test('answers follow the desktop form: options, other words and lines', () => {
   assert.deepEqual(answers, { one: 'B', many: ['B'], free: ['first', 'second'], words: 'mine' });
   const other = chooseOther(questions[0], one);
   assert.deepEqual(answersOf(questions.slice(0, 1), [{ ...other, own: 'C' }]), { one: 'C' });
+});
+
+/** Desktops from before 0.3.92 send no images. */
+const sendsImages = (remoteOperations as readonly string[]).includes('image');
+
+test('a picture a reply shows comes from the desktop once, and nothing else does', async (t) => {
+  if (!sendsImages) return t.skip('the desktop beside the app has no image operation');
+  const asked: string[] = [];
+  let bytes = 'AAAA';
+  const overrides = {
+    conversation: async (_scopeId: string, _agent: string, id: string) => ({
+      id,
+      summary: { id, agent: 'codex', title: 'A conversation' },
+      events: [{ runId: 'r', type: 'text', text: '![Loss](figures/loss.png) ![v](drawing.svg)' }],
+      queued: [],
+      pending: 0,
+      earlier: 0,
+      damaged: 0,
+      session: { state: 'saved' },
+    }),
+    image: async (_scopeId: string, src: string) => {
+      asked.push(src);
+      return { type: src.endsWith('.svg') ? 'image/svg+xml' : 'image/png', data: bytes };
+    },
+  };
+  const lab = await fixture(t, overrides as unknown as Parameters<typeof fixture>[1]);
+  await lab.enable();
+  const session = await pairedSession(lab);
+  t.after(() => session.close());
+  const see = (src: string, reply = 'a1') =>
+    session.image(lab.vault, lab.conversationId, src, { reply });
+  const [first, second] = await Promise.all([see('figures/loss.png'), see('figures/loss.png')]);
+  assert.equal(first, 'data:image/png;base64,AAAA');
+  assert.equal(second, first);
+  assert.equal(await see('figures/loss.png'), first);
+  assert.deepEqual(asked, ['figures/loss.png']);
+  await assert.rejects(see('secret.png'), { code: 'NOT_FOUND' });
+  // A kind the app does not draw is refused here, whatever the desktop sends.
+  await assert.rejects(see('drawing.svg'), /Not an image/);
+  // One that failed is asked for again.
+  await assert.rejects(see('drawing.svg'), /Not an image/);
+  assert.deepEqual(asked, ['figures/loss.png', 'drawing.svg', 'drawing.svg']);
+  // Drawn anew for a later reply, the file is read again; the earlier reply keeps its own.
+  bytes = 'BBBB';
+  assert.equal(await see('figures/loss.png'), first);
+  assert.equal(await see('figures/loss.png', 'a2'), 'data:image/png;base64,BBBB');
+});
+
+test('a desktop from before images refuses them without ending the session', async (t) => {
+  const lab = await fixture(t);
+  await lab.enable();
+  const session = await pairedSession(lab);
+  t.after(() => session.close());
+  await assert.rejects(session.image(lab.vault, lab.conversationId, 'a.png'));
+  assert.equal(session.getSnapshot().unpaired, false);
 });
