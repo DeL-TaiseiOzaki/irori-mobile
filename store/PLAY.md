@@ -87,18 +87,32 @@ base64 < irori-upload.keystore | tr -d '\n' | gh secret set ANDROID_UPLOAD_KEYST
 gh secret set ANDROID_UPLOAD_KEYSTORE_PASSWORD --repo DeL-TaiseiOzaki/irori-mobile
 ```
 
-In Windows PowerShell, which has no `base64` or `<`, set the first one with:
+The password command asks for the password. In Windows PowerShell, which has no
+`base64` or `<`, paste this block instead. It asks for the password once, and
+sets both secrets only if that password opens the keystore:
 
 ```powershell
-gh secret set ANDROID_UPLOAD_KEYSTORE_BASE64 --repo DeL-TaiseiOzaki/irori-mobile --body ([Convert]::ToBase64String([IO.File]::ReadAllBytes("$HOME\irori-upload.keystore")))
+& {
+  $repo = 'DeL-TaiseiOzaki/irori-mobile'
+  $store = "$HOME\irori-upload.keystore"
+  $typed = Read-Host 'Keystore password' -AsSecureString
+  $env:IRORI_STORE_PASSWORD = [Net.NetworkCredential]::new('', $typed).Password
+  keytool -list -keystore $store -alias upload '-storepass:env' IRORI_STORE_PASSWORD
+  if ($LASTEXITCODE -eq 0) {
+    gh secret set ANDROID_UPLOAD_KEYSTORE_PASSWORD --repo $repo --body $env:IRORI_STORE_PASSWORD
+    gh secret set ANDROID_UPLOAD_KEYSTORE_BASE64 --repo $repo --body ([Convert]::ToBase64String([IO.File]::ReadAllBytes($store)))
+  } else {
+    'The password did not open the keystore. Nothing was sent.'
+  }
+  Remove-Item Env:IRORI_STORE_PASSWORD -ErrorAction Ignore
+}
 ```
 
-GitHub also accepts an empty secret, and lists it like any other; the workflow
-then stops at its first step and names it.
+GitHub also accepts an empty or mistyped secret, and lists it like any other.
+The workflow's first step opens the key with the secrets, and stops if it cannot.
 
-The password command asks for the password. `ANDROID_UPLOAD_KEY_ALIAS` and
-`ANDROID_UPLOAD_KEY_PASSWORD` are needed only for an alias other than `upload`
-or a key password different from the keystore's.
+`ANDROID_UPLOAD_KEY_ALIAS` and `ANDROID_UPLOAD_KEY_PASSWORD` are needed only for
+an alias other than `upload` or a key password different from the keystore's.
 
 ## 3. Build a bundle
 
