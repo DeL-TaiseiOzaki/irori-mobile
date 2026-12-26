@@ -1,3 +1,4 @@
+import { madeOf, type MadeFile } from './files';
 import { eventTarget, type AgentEvent } from './shared';
 
 /*
@@ -23,7 +24,13 @@ export type TranscriptItem =
   | { kind: 'request'; key: string; question: boolean; text: string }
   | { kind: 'status'; key: string; text: string }
   | { kind: 'error'; key: string; text: string }
-  | { kind: 'done'; key: string; outcome: 'completed' | 'cancelled' | 'failed' };
+  | {
+      kind: 'done';
+      key: string;
+      outcome: 'completed' | 'cancelled' | 'failed';
+      /** What the run made that a phone can show. */
+      made?: MadeFile[];
+    };
 
 /** Text with fenced code blocks kept apart. */
 export function textParts(text: string): TranscriptPart[] {
@@ -90,7 +97,8 @@ export function transcript(events: AgentEvent[]): TranscriptItem[] {
       case 'error':
         items.push({ kind: 'error', key: keyOf(event, index), text: event.text });
         return;
-      case 'done':
+      case 'done': {
+        const made = madeOf(event);
         items.push({
           kind: 'done',
           key: keyOf(event, index),
@@ -98,8 +106,10 @@ export function transcript(events: AgentEvent[]): TranscriptItem[] {
             event.outcome === 'completed' || event.outcome === 'cancelled'
               ? event.outcome
               : 'failed',
+          ...(made.length && { made }),
         });
         return;
+      }
       default:
         if (event.text.trim())
           items.push({ kind: 'status', key: keyOf(event, index), text: event.text });

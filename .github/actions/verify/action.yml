@@ -3,7 +3,7 @@ description: Install sibling checkouts' dependencies and exercise the app agains
 inputs:
   desktop-ref:
     description: Desktop commit used for the protocol, Metro bundle and integration tests.
-    default: 5cda201825a2b9cb7e3b37193ad36b76fa8d2899 # v0.3.92-preview.1
+    default: e0971b61adafcbeba3effdc4ef4d02b4533319b4 # 0.3.102, ADR 111
 runs:
   using: composite
   steps:

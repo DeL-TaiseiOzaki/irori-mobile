@@ -45,7 +45,8 @@
           "recordAudioAndroid": false
         }
       ],
-      "./plugins/with-upload-signing"
+      "./plugins/with-upload-signing",
+      "./plugins/with-quiet-webview"
     ],
     "experiments": {
       "typedRoutes": false

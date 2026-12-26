@@ -10,6 +10,7 @@ import { dark, light } from '../src/ui/theme';
 import Home from '../src/app/computer/[id]/index';
 import WorkspaceScreen from '../src/app/computer/[id]/workspace/[workspace]';
 import Conversation from '../src/app/computer/[id]/conversation/[scope]/[conversation]';
+import Files from '../src/app/computer/[id]/files/[scope]/[conversation]';
 import NewConversation from '../src/app/computer/[id]/new/[scope]';
 import {
   HeaderContext,
@@ -265,6 +266,21 @@ const sampleEvents: AgentEvent[] = [
     details: 'export function parseMarkdown(text: string): MarkdownBlock[] { ... }',
   },
 ];
+const madeEvent: AgentEvent = {
+  id: 'd1',
+  runId: 'run-1',
+  scopeId: 'irori-1',
+  conversationId: 'conv-1',
+  agent: 'codex',
+  type: 'done',
+  text: '',
+  outcome: 'completed',
+  changes: ['reports/weekly.html', 'slides/review.pptx'].map((path) => ({
+    scopeId: 'irori-1',
+    path,
+    kind: 'created',
+  })) as AgentEvent['changes'],
+};
 
 const permissionRequest: AgentEvent = {
   id: 'p1',
@@ -279,7 +295,8 @@ const permissionRequest: AgentEvent = {
 
 const replyEvents = sampleEvents
   .slice(0, 2)
-  .map((event) => (event.role === 'user' ? event : { ...event, text: pageReply }));
+  .map((event) => (event.role === 'user' ? event : { ...event, text: pageReply }))
+  .concat(madeEvent);
 const conversationState = {
   title: 'Weekly review',
   loading: false,
@@ -406,6 +423,15 @@ class PreviewSession {
   };
   leave() {}
   image = async () => lossChart();
+  files = async () => {
+    const vault = lang === 'ja' ? '研究ノート' : 'Research notes';
+    return [
+      { scopeId: 'irori-1', vault, path: 'reports/weekly.html', view: 'page' as const },
+      { scopeId: 'irori-1', vault, path: 'slides/review.pptx', view: 'slides' as const },
+      { scopeId: 'irori-1', vault, path: 'demo.mp4' },
+      { scopeId: 'irori-1', vault, path: 'notes/plan.md', view: 'note' as const, linked: true as const },
+    ];
+  };
   send = async () => ({ conversationId: 'conv-1', queued: false });
   respond = async () => {};
   cancel = async () => {};
@@ -418,7 +444,7 @@ function App() {
   const params: Record<string, string> =
     screenName === 'workspace'
       ? { id: 'dev-1', workspace: 'ws-lab' }
-      : screenName === 'conversation' || replyScreen
+      : screenName === 'conversation' || screenName === 'files' || replyScreen
         ? { id: 'dev-1', scope: 'irori-1', conversation: 'conv-1', workspace: 'ws-lab' }
         : screenName === 'new'
           ? { id: 'dev-1', scope: 'irori-1', workspace: 'ws-lab' }
@@ -438,6 +464,7 @@ function App() {
   let screen: React.ReactNode = <Home />;
   if (screenName === 'workspace') screen = <WorkspaceScreen />;
   else if (screenName === 'conversation' || replyScreen) screen = <Conversation />;
+  else if (screenName === 'files') screen = <Files />;
   else if (screenName === 'new') screen = <NewConversation />;
 
   React.useEffect(() => {

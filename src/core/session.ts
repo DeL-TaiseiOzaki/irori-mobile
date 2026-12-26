@@ -13,6 +13,8 @@ import {
   type MobileRemoteImage,
   type RemoteConversation,
   type RemoteCredential,
+  type RemoteFilePiece,
+  type RemoteInput,
   type SocketFactory,
 } from './shared';
 import { setLanguage, type Language } from './i18n';
@@ -587,6 +589,22 @@ export class RemoteSession {
         ...(workspaceId && { workspaceId }),
       }),
     );
+  }
+
+  /**
+   * What a conversation made, changed or links to, the newest first (ADR 111). A desktop from
+   * before 0.3.102 rejects with UNSUPPORTED_OPERATION.
+   */
+  async files(scopeId: string, conversationId: string, workspaceId?: string) {
+    const { files } = await this.call(() =>
+      this.client.call('files', { scopeId, conversationId, ...(workspaceId && { workspaceId }) }),
+    );
+    return files;
+  }
+
+  /** The next piece of one of those files. */
+  file(input: RemoteInput<'file'>): Promise<RemoteFilePiece> {
+    return this.call(() => this.client.call('file', input));
   }
 
   /**

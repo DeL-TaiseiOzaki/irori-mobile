@@ -36,6 +36,14 @@ or later; with an older one, their descriptions show instead. A picture on the w
 stays a link, so reading a conversation tells no server about it, and a Mermaid
 diagram shows as its source.
 
+**Files** in a conversation lists what it made or changed and what its replies link
+to, and the end of a run shows its files: notes, web pages, PDF, Word, slides,
+spreadsheets, images and text open for reading. This needs desktop 0.3.102 or later
+([ADR 111](https://github.com/DeL-TaiseiOzaki/irori/blob/main/docs/decisions/111-the-phone-reads-what-a-conversation-made.md)).
+The app hands the file to `https://irori-ai.com/remote/view/`, built from
+irori's `website/remote/view/`, in a web view that may load nothing else. That
+page must be published before a build that uses it.
+
 ## Layout
 
 | Path | Holds |
@@ -48,7 +56,7 @@ diagram shows as its source.
 | `tests/` | Component and screen tests (Jest, React Native Testing Library). |
 | `integration/` | Node tests of storage, labels and sessions against the desktop service through an in-process relay. |
 | `app.json`, `app.config.js` | The app's Expo configuration; `app.config.js` lets a release build set the versionCode. |
-| `plugins/` | Config plugins that edit the generated Android project: release signing with the Google Play upload key. |
+| `plugins/` | Config plugins that edit the generated Android project: release signing with the Google Play upload key, and no diagnostics from the web view. |
 | `store/` | The Google Play listing, its graphics, the release notes and the release procedure ([PLAY.md](store/PLAY.md)). |
 | `tools/google-play/` | The Google Play CLI the release workflows run, locked apart from the app's dependencies. |
 
@@ -64,7 +72,7 @@ desktop's dependencies.
 For a fresh checkout, start in the directory that will hold both repositories.
 
 ```sh
-git clone --depth 1 --branch v0.3.92-preview.1 https://github.com/DeL-TaiseiOzaki/irori.git
+git clone --depth 1 --branch v0.3.102-preview.1 https://github.com/DeL-TaiseiOzaki/irori.git
 git clone https://github.com/DeL-TaiseiOzaki/irori-mobile.git
 (cd irori && npm ci --ignore-scripts)
 cd irori-mobile

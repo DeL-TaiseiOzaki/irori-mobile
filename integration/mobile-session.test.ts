@@ -13,6 +13,7 @@ import { setLanguage } from '../../irori/src/domain/i18n';
 import { RemoteSession, type SessionState } from '../src/core/session';
 import { readPairingLink } from '../src/core/link';
 import { transcript } from '../src/core/transcript';
+import { sendFile, type ToFileView } from '../src/core/shared';
 import { answersOf, choose, chooseOther, emptyDraft } from '../src/core/answers';
 import { remoteOperations } from '../../irori/src/domain/remote-control';
 import { fixture, until } from '../../irori/tests/fixtures/remote-control-desktop';
@@ -388,6 +389,77 @@ test('a picture a reply shows comes from the desktop once, and nothing else does
   bytes = 'BBBB';
   assert.equal(await see('figures/loss.png'), first);
   assert.equal(await see('figures/loss.png', 'a2'), 'data:image/png;base64,BBBB');
+});
+
+test('the files a conversation made are listed and read piece by piece', async (t) => {
+  const bytes = new Uint8Array(1.5 * 1024 * 1024 + 7).map((_, index) => index % 251);
+  let vault = '';
+  const lab = await fixture(t, {
+    conversation: async (_scopeId: string, _agent: string, id: string) => ({
+      id,
+      summary: { id, agent: 'codex', title: 'A conversation' },
+      events: [
+        {
+          runId: 'r',
+          type: 'done',
+          text: '',
+          changes: [{ scopeId: vault, path: 'out/deck.pptx', kind: 'created' }],
+        },
+      ],
+      queued: [],
+      pending: 0,
+      earlier: 0,
+      damaged: 0,
+      session: { state: 'saved' },
+    }),
+    fileState: async () => ({ size: bytes.length }),
+    file: async (_scopeId: string, name: string, view: string) => ({
+      view,
+      parts: [{ name, length: bytes.length }],
+      bytes,
+    }),
+  } as unknown as Parameters<typeof fixture>[1]);
+  vault = lab.vault;
+  await lab.enable();
+  const session = await pairedSession(lab);
+  t.after(() => session.close());
+  const [file] = await session.files(vault, lab.conversationId);
+  assert.equal(file.view, 'slides');
+  const told: ToFileView[] = [];
+  const parts: number[] = [];
+  const read = (path: string) =>
+    sendFile(
+      (input) => session.file(input),
+      { scopeId: vault, conversationId: lab.conversationId, file: { scopeId: vault, path } },
+      'ja',
+      (message) => told.push(message),
+      (part) => parts.push(part),
+      () => true,
+    );
+  await read(file.path);
+  assert.deepEqual(
+    told.map((message) => message.irori),
+    ['view-open', 'view-piece', 'view-piece'],
+  );
+  const data = told.flatMap((message) => (message.irori === 'view-piece' ? [message.data] : []));
+  assert.deepEqual(
+    new Uint8Array(Buffer.concat(data.map((piece) => Buffer.from(piece, 'base64')))),
+    bytes,
+  );
+  assert.equal(parts.at(-1), 1);
+  await assert.rejects(read('secret.md'), { code: 'NOT_FOUND' });
+  // Bytes from another place than asked for are not passed on.
+  await assert.rejects(
+    sendFile(
+      async () => ({ id: 'x', view: 'note', parts: [], total: 9, offset: 0, data: 'QUJD' }),
+      { scopeId: vault, conversationId: 'c', file: { scopeId: vault, path: 'a.md' } },
+      'ja',
+      () => {},
+      () => {},
+      () => true,
+    ),
+    /out of order/,
+  );
 });
 
 test('a desktop from before images refuses them without ending the session', async (t) => {

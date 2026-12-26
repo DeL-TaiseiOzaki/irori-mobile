@@ -12,9 +12,11 @@ jest.mock(
   'react-native-safe-area-context',
   () => require('react-native-safe-area-context/jest/mock').default,
 );
+const mockRouter = { push: jest.fn() };
 // The screen's header is drawn by the navigator; here its right side is drawn in place.
 jest.mock('expo-router', () => ({
   useLocalSearchParams: () => ({ id: 'device', scope: 'vault', conversation: 'conversation' }),
+  useRouter: () => mockRouter,
   Stack: {
     Screen: ({ options }: { options?: { headerRight?: () => ReactNode } }) =>
       options?.headerRight?.() ?? null,
@@ -136,6 +138,12 @@ describe('the conversation screen', () => {
 
     await fireEvent.press(screen.getByText('停止'));
     expect(session.cancel).toHaveBeenCalledWith('vault', 'conversation');
+
+    await fireEvent.press(screen.getByText('ファイル'));
+    expect(mockRouter.push).toHaveBeenCalledWith({
+      pathname: '/computer/[id]/files/[scope]/[conversation]',
+      params: { id: 'device', scope: 'vault', conversation: 'conversation' },
+    });
 
     await fireEvent.changeText(screen.getByLabelText('エージェントへの指示'), 'Then deploy');
     await fireEvent.press(screen.getByLabelText('送信'));
