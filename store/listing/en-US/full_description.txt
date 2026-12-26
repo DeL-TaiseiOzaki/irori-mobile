@@ -1,7 +1,9 @@
-A remote for irori. Follow and steer the vault agents of irori running on your computer from your phone. irori on the computer does the work; this app is the window you watch it through and give it instructions from.
+A remote for irori. Follow and steer the irori agent and vault agents running on your computer from your phone, workspace by workspace. irori on the computer does the work; this app is the window you watch it through and give it instructions from.
 
 What it does
-• Lists the permission requests and questions waiting for an answer, the conversations under way, and your vaults
+• Opens a workspace to talk with its irori agent, which looks after the whole workspace, or a vault agent, which looks after one vault
+• Hands the irori agent work that spans several vaults of the workspace
+• Lists the permission requests and questions waiting for an answer, and the conversations under way
 • Shows a conversation as it arrives
 • Opens the notes, slides, web pages, PDFs and other files a conversation made
 • Answers permission requests and questions, and stops a run
@@ -18,6 +20,7 @@ Privacy
 • Privacy policy: https://irori-ai.com/docs/en/privacy/
 
 Limits for now
+• Set the irori agent up on the computer first. As on the computer, it runs in full access and does not ask for permission.
 • There are no notifications. The app follows the computer while it is open.
 • It does not work while the computer sleeps or irori is closed.
 • Editing files, Git, the terminal and settings stay on the computer.
