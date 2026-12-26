@@ -1,4 +1,4 @@
-import type { MobileRemoteActivity, MobileRemoteHello, RemoteVault } from './shared';
+import type { MobileRemoteActivity, MobileRemoteHello, MobileRemoteVault } from './shared';
 
 /*
  * Groups vaults into workspaces as the desktop shows them. On desktops that
@@ -10,7 +10,7 @@ import type { MobileRemoteActivity, MobileRemoteHello, RemoteVault } from './sha
 export interface WorkspaceView {
   id: string;
   name: string;
-  vaults: RemoteVault[];
+  vaults: MobileRemoteVault[];
   /** True when derived from vault.workspaces on an older desktop (< 0.3.89). */
   virtual: boolean;
   /** True when the desktop exposes `hello.iroriAgent` and real workspace IDs. */
@@ -20,7 +20,7 @@ export interface WorkspaceView {
 
 export interface WorkspaceList {
   workspaces: WorkspaceView[];
-  unassignedVaults: RemoteVault[];
+  unassignedVaults: MobileRemoteVault[];
 }
 
 /** Storage key for conversation lists, keeping each workspace's irori agent separate. */
@@ -39,7 +39,7 @@ export function workspacesOf(hello: MobileRemoteHello): WorkspaceList {
     const workspaces: WorkspaceView[] = hello.workspaces.map((ws) => {
       const vaults = ws.scopeIds
         .map((scopeId) => vaultById.get(scopeId))
-        .filter((vault): vault is RemoteVault => !!vault);
+        .filter((vault): vault is MobileRemoteVault => !!vault);
       for (const vault of vaults) assigned.add(vault.scopeId);
       return {
         id: ws.id,
@@ -55,8 +55,8 @@ export function workspacesOf(hello: MobileRemoteHello): WorkspaceList {
   }
 
   // Fallback for older desktops that do not send `hello.workspaces`.
-  const groups = new Map<string, RemoteVault[]>();
-  const unassignedVaults: RemoteVault[] = [];
+  const groups = new Map<string, MobileRemoteVault[]>();
+  const unassignedVaults: MobileRemoteVault[] = [];
   for (const vault of hello.vaults) {
     if (!vault.workspaces.length) {
       unassignedVaults.push(vault);
@@ -120,4 +120,9 @@ export function activityLocation(
     return wsName ? `${wsName} · irori agent` : 'irori agent';
   }
   return hello.vaults.find((vault) => vault.scopeId === item.scopeId)?.name ?? '';
+}
+
+/** What a vault's row says under its name: the SSH host it is on. */
+export function vaultHostLabel(vault: MobileRemoteVault): string | undefined {
+  return vault.host ? `SSH: ${vault.host}` : undefined;
 }

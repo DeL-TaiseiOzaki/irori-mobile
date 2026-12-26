@@ -4,6 +4,7 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, Text } from 'react-n
 import { L } from '../../../core/i18n';
 import {
   activityLocation,
+  vaultHostLabel,
   workspaceRequestCount,
   workspaceRunCount,
   workspacesOf,
@@ -201,6 +202,7 @@ export default function Home() {
                   first={index === 0}
                   leading={<Tile text={vault.name} />}
                   title={vault.name}
+                  meta={vaultHostLabel(vault)}
                   trailing={
                     active ? (
                       <Badge text={L(`${active} 件実行中`, `${active} running`)} />

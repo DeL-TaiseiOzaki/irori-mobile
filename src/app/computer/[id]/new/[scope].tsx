@@ -24,7 +24,9 @@ export default function NewConversation() {
   const router = useRouter();
   const session = useSession();
   const state = useSessionState();
-  const agents = state.hello?.agents.filter((agent) => agent.available) ?? [];
+  // Which CLIs an SSH host has is not known here: the host says so as the run starts.
+  const far = !!state.hello?.vaults.some((vault) => vault.scopeId === scope && vault.host);
+  const agents = state.hello?.agents.filter((agent) => far || agent.available) ?? [];
   const isIrori = !!workspace && session.isIroriAgent(scope);
   const recent = session.rowsOf(scope, workspace)?.[0]?.agent;
   const [picked, setPicked] = useState<AgentId>();
