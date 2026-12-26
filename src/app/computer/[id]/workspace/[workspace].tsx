@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { L } from '../../../../core/i18n';
 import { elapsedLabel, pendingLabel } from '../../../../core/list-labels';
-import { workspacesOf } from '../../../../core/workspaces';
+import { vaultHostLabel, workspacesOf } from '../../../../core/workspaces';
 import {
   Badge,
   Busy,
@@ -113,6 +113,7 @@ export default function WorkspaceScreen() {
               first={index === 0}
               leading={<Tile text={vault.name} />}
               title={vault.name}
+              meta={vaultHostLabel(vault)}
               trailing={
                 active ? <Badge text={L(`${active} 件実行中`, `${active} running`)} /> : undefined
               }

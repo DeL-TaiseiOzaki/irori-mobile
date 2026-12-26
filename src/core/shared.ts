@@ -29,7 +29,7 @@ export type {
 export type { ConversationSummary } from '../../../irori/src/domain/conversation';
 export type { AgentAnswers, AgentEvent, AgentId, Question } from '../../../irori/src/domain/types';
 
-import type { RemoteActivity, RemoteHello } from '../../../irori/src/domain/remote-control';
+import type { RemoteActivity, RemoteHello, RemoteVault } from '../../../irori/src/domain/remote-control';
 import type { AgentEvent } from '../../../irori/src/domain/types';
 
 /*
@@ -58,7 +58,11 @@ export interface MobileRemoteActivity {
   requests: MobileRemoteRequest[];
 }
 
-export interface MobileRemoteHello extends Omit<RemoteHello, 'activity'> {
+/** A vault; `host` names the SSH host it is on, as desktop >= 0.3.101 reports it. */
+export type MobileRemoteVault = RemoteVault & { host?: string };
+
+export interface MobileRemoteHello extends Omit<RemoteHello, 'activity' | 'vaults'> {
+  vaults: MobileRemoteVault[];
   workspaces?: RemoteWorkspace[];
   iroriAgent?: RemoteIroriAgent;
   activity: MobileRemoteActivity;

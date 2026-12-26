@@ -202,4 +202,20 @@ describe('workspace-first screens', () => {
     ).toBeTruthy();
     expect(screen.queryByTestId('workspace-tab-agent')).toBeNull();
   });
+
+  test('A vault on an SSH host names its host', async () => {
+    mockParams = { id: 'dev-1', workspace: 'ws-1' };
+    const hello = fullHello();
+    hello.vaults[0].host = 'Lab server';
+    const session = new FakeSession(hello);
+    await render(
+      <ToastProvider>
+        <SessionProvider session={session as unknown as RemoteSession}>
+          <WorkspaceScreen />
+        </SessionProvider>
+      </ToastProvider>,
+    );
+    await fireEvent.press(screen.getByTestId('workspace-tab-vaults'));
+    expect(screen.getByText('SSH: Lab server')).toBeTruthy();
+  });
 });
