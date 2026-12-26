@@ -228,6 +228,8 @@ async function main() {
         lang === 'ja' ? '5. 新しい会話' : '5. New Conversation',
       );
 
+      await shot('files', `files-${theme}.png`, lang === 'ja' ? '6. ファイル' : '6. Files');
+
       // A long reply, on a phone tall enough to show it whole.
       await page.setViewportSize({ width: 390, height: 2650 });
       await shot('reply', `reply-${theme}.png`, 'Reply', async () => {

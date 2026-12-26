@@ -1,10 +1,11 @@
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { L } from '../../../../../core/i18n';
 import { transcript } from '../../../../../core/transcript';
 import { Composer, KeyboardSpace } from '../../../../../ui/composer';
 import { Busy, ConnectionBanner } from '../../../../../ui/kit';
+import { FileLinks } from '../../../../../ui/made-files';
 import { ReplyImages } from '../../../../../ui/reply-image';
 import { RequestCard } from '../../../../../ui/request-card';
 import { useSession, useSessionState } from '../../../../../ui/session';
@@ -19,14 +20,17 @@ import { TranscriptRow } from '../../../../../ui/transcript-view';
 
 export default function Conversation() {
   const {
+    id,
     scope,
     conversation: conversationId,
     workspace,
   } = useLocalSearchParams<{
+    id: string;
     scope: string;
     conversation: string;
     workspace?: string;
   }>();
+  const router = useRouter();
   const palette = usePalette();
   const toast = useToast();
   const session = useSession();
@@ -53,6 +57,17 @@ export default function Conversation() {
     }),
     [session, scope, conversationId, workspace, online],
   );
+  const files = useMemo(() => {
+    const params = { id, scope, conversation: conversationId, ...(workspace && { workspace }) };
+    return {
+      all: () => router.push({ pathname: '/computer/[id]/files/[scope]/[conversation]', params }),
+      open: (file: { scopeId: string; path: string }) =>
+        router.push({
+          pathname: '/computer/[id]/file/[scope]/[conversation]',
+          params: { ...params, vault: file.scopeId, path: file.path },
+        }),
+    };
+  }, [router, id, scope, conversationId, workspace]);
   const title =
     open?.title ??
     session.conversationTitle(scope, conversationId, workspace) ??
@@ -63,23 +78,34 @@ export default function Conversation() {
       <Stack.Screen
         options={{
           title,
-          headerRight: () =>
-            open?.running ? (
+          headerRight: () => (
+            <View style={styles.actions}>
               <Pressable
                 accessibilityRole="button"
                 hitSlop={8}
-                onPress={() => {
-                  const cancelling = workspace
-                    ? session.cancel(scope, conversationId, workspace)
-                    : session.cancel(scope, conversationId);
-                  void cancelling.catch((error) => toast(messageOf(error)));
-                }}
-                style={[styles.stop, { borderColor: palette.hair2 }]}
-                testID="stop"
+                onPress={files.all}
+                testID="files"
               >
-                <Text style={{ color: palette.tx, fontWeight: '600' }}>{L('停止', 'Stop')}</Text>
+                <Text style={[styles.action, { color: palette.tx }]}>{L('ファイル', 'Files')}</Text>
               </Pressable>
-            ) : null,
+              {open?.running ? (
+                <Pressable
+                  accessibilityRole="button"
+                  hitSlop={8}
+                  onPress={() => {
+                    const cancelling = workspace
+                      ? session.cancel(scope, conversationId, workspace)
+                      : session.cancel(scope, conversationId);
+                    void cancelling.catch((error) => toast(messageOf(error)));
+                  }}
+                  style={[styles.stop, { borderColor: palette.hair2 }]}
+                  testID="stop"
+                >
+                  <Text style={{ color: palette.tx, fontWeight: '600' }}>{L('停止', 'Stop')}</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          ),
         }}
       />
       <ConnectionBanner connection={state.connection} problem={state.problem} />
@@ -89,34 +115,36 @@ export default function Conversation() {
         </View>
       ) : (
         <ReplyImages.Provider value={images}>
-          <FlatList
-            inverted
-            data={items}
-            keyExtractor={(item) => item.key}
-            renderItem={({ item, index }) => (
-              <TranscriptRow item={item} live={index === 0 && !!open?.running} />
-            )}
-            contentContainerStyle={styles.log}
-            accessibilityLabel={L('会話', 'Conversation')}
-            keyboardShouldPersistTaps="handled"
-            ListHeaderComponent={
-              open?.running ? (
-                <View style={styles.working}>
-                  <Busy />
-                </View>
-              ) : undefined
-            }
-            ListFooterComponent={
-              open?.earlier ? (
-                <Text style={[styles.earlier, { color: palette.tx2 }]}>
-                  {L(
-                    `それより前の ${open.earlier} 件はパソコンで見られます。`,
-                    `${open.earlier} earlier events are on the computer.`,
-                  )}
-                </Text>
-              ) : undefined
-            }
-          />
+          <FileLinks.Provider value={files}>
+            <FlatList
+              inverted
+              data={items}
+              keyExtractor={(item) => item.key}
+              renderItem={({ item, index }) => (
+                <TranscriptRow item={item} live={index === 0 && !!open?.running} />
+              )}
+              contentContainerStyle={styles.log}
+              accessibilityLabel={L('会話', 'Conversation')}
+              keyboardShouldPersistTaps="handled"
+              ListHeaderComponent={
+                open?.running ? (
+                  <View style={styles.working}>
+                    <Busy />
+                  </View>
+                ) : undefined
+              }
+              ListFooterComponent={
+                open?.earlier ? (
+                  <Text style={[styles.earlier, { color: palette.tx2 }]}>
+                    {L(
+                      `それより前の ${open.earlier} 件はパソコンで見られます。`,
+                      `${open.earlier} earlier events are on the computer.`,
+                    )}
+                  </Text>
+                ) : undefined
+              }
+            />
+          </FileLinks.Provider>
         </ReplyImages.Provider>
       )}
       {open?.requests.length ? (
@@ -161,5 +189,7 @@ const styles = StyleSheet.create({
   earlier: { fontSize: 12, textAlign: 'center', marginVertical: 10 },
   requests: { maxHeight: '55%', borderTopWidth: StyleSheet.hairlineWidth, flexGrow: 0 },
   requestsContent: { padding: 12, gap: 10 },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  action: { fontSize: 15, fontWeight: '600' },
   stop: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 5 },
 });

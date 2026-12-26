@@ -19,11 +19,22 @@ export {
 } from '../../../irori/src/remote-control/protocol';
 export { appendConversationEvents, mergeHeldEvents } from '../../../irori/src/domain/event-merge';
 export { eventTarget } from '../../../irori/src/domain/event-target';
+export { fileView, hiddenPath, type FileView } from '../../../irori/src/domain/file-views';
+export {
+  sendFile,
+  viewedLink,
+  type FileAsked,
+  type FromFileView,
+  type ToFileView,
+} from '../../../irori/src/remote-control/file-view';
 export type {
   RemoteActivity,
   RemoteConversation,
   RemoteEvent,
+  RemoteFile,
+  RemoteFilePiece,
   RemoteHello,
+  RemoteInput,
   RemoteVault,
 } from '../../../irori/src/domain/remote-control';
 export type { ConversationSummary } from '../../../irori/src/domain/conversation';

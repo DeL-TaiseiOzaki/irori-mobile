@@ -2,6 +2,7 @@ import { memo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { L } from '../core/i18n';
 import type { TranscriptItem } from '../core/transcript';
+import { MadeList } from './made-files';
 import { MarkdownView } from './markdown-view';
 import { mono, usePalette, type Palette } from './theme';
 
@@ -107,6 +108,7 @@ export const TranscriptRow = memo(function TranscriptRow({
             : L('失敗しました', 'Failed');
       return (
         <View style={styles.done}>
+          {item.made ? <MadeList files={item.made} /> : null}
           <Text
             style={[
               styles.doneText,
@@ -152,7 +154,7 @@ const styles = StyleSheet.create({
   toolTarget: { fontFamily: mono, fontSize: 12.5, flexShrink: 1 },
   result: { gap: 4 },
   status: { fontSize: 13, marginVertical: 4, lineHeight: 19 },
-  done: { alignItems: 'center', marginVertical: 8 },
+  done: { alignItems: 'center', marginVertical: 8, gap: 8 },
   doneText: {
     fontSize: 12,
     borderWidth: StyleSheet.hairlineWidth,

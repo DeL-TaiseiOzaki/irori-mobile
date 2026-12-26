@@ -213,6 +213,12 @@ collection. Read Play's definitions again when filling the form; if a reviewer
 counts the token, the answer is **Device or other IDs**, collected, not shared,
 required, for **App functionality**.
 
+Opening a file a conversation made loads the page that shows it from
+`irori-ai.com` (GitHub Pages) in a web view. The file is handed to that page on
+the phone and is not sent; the server sees the address of the connection, as for
+any web page, and the site has no analytics. The app turns off the web view's own
+diagnostics to Google (`plugins/with-quiet-webview.js`). None of this adds a row.
+
 The ML Kit row follows Google's [ML Kit data disclosure](https://developers.google.com/ml-kit/android-data-disclosure),
 which lists device information (manufacturer, model, OS), the app's package
 name and version, and performance and error metrics for every ML Kit feature,

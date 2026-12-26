@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { L } from '../core/i18n';
 import { RemoteCallError } from '../core/shared';
 import { connectionText } from './kit';
 import { usePalette } from './theme';
@@ -27,7 +28,14 @@ export function useToast() {
 /** What a failure says to the person. */
 export function messageOf(error: unknown) {
   // The desktop explains its refusals in its own language; the connection's failures are said here.
-  if (error instanceof RemoteCallError) return connectionText(error.code) ?? error.message;
+  if (error instanceof RemoteCallError) {
+    if (error.code === 'UNSUPPORTED_OPERATION')
+      return L(
+        'パソコンの irori を更新すると、この操作を使えます。',
+        'Update irori on the computer to do this.',
+      );
+    return connectionText(error.code) ?? error.message;
+  }
   return error instanceof Error ? error.message : String(error);
 }
 

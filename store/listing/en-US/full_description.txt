@@ -3,6 +3,7 @@ A remote for irori. Follow and steer the vault agents of irori running on your c
 What it does
 • Lists the permission requests and questions waiting for an answer, the conversations under way, and your vaults
 • Shows a conversation as it arrives
+• Opens the notes, slides, web pages, PDFs and other files a conversation made
 • Answers permission requests and questions, and stops a run
 • Sends the next instruction, and starts new conversations
 
@@ -19,4 +20,4 @@ Privacy
 Limits for now
 • There are no notifications. The app follows the computer while it is open.
 • It does not work while the computer sleeps or irori is closed.
-• Files, Git, the terminal and settings stay on the computer.
+• Editing files, Git, the terminal and settings stay on the computer.
