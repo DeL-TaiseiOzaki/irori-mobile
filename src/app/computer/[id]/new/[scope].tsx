@@ -9,8 +9,9 @@ import { useSession, useSessionState } from '../../../../ui/session';
 import { usePalette } from '../../../../ui/theme';
 
 /*
- * A new conversation with a vault's agent. It runs in the standard access, as one
- * the desktop starts from the phone page does, and its requests come here.
+ * A new conversation. A vault agent's runs in the standard access and its requests
+ * come here; the irori agent's runs in full access, as in the desktop's window
+ * (irori ADR 110), which the screen says before the first instruction.
  */
 
 export default function NewConversation() {
@@ -39,8 +40,8 @@ export default function NewConversation() {
           <Text style={[styles.hint, { color: palette.tx2 }]}>
             {isIrori
               ? L(
-                  `${workspaceLabel} の irori agent と新しい会話を始めます。ワークスペース内の vault を横断して作業できます。`,
-                  `Starts a new conversation with ${workspaceLabel}’s irori agent. It can coordinate across the vaults in this workspace.`,
+                  `${workspaceLabel} の irori agent と新しい会話を始めます。パソコンと同じく、許可を確認せずにフルアクセスで実行され、このワークスペースの vault に作業を渡せます。`,
+                  `Starts a new conversation with ${workspaceLabel}’s irori agent. As on the computer it runs in full access without asking for permission, and can hand work to this workspace’s vaults.`,
                 )
               : L(
                   `${session.vaultName(scope)} の vault agent と新しい会話を始めます。標準のアクセスで実行され、許可の確認はこの画面に届きます。`,
