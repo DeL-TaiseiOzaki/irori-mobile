@@ -1,6 +1,6 @@
 # irori for Android
 
-A phone app that follows and steers the vault agents of irori on your computer:
+A phone app that follows and steers the irori agent and vault agents of irori on your computer:
 the requests waiting for an answer, the runs under way, each vault's
 conversations, and a box for the next instruction. It reaches the desktop
 app's remote control through irori's relay, from any network, with every
