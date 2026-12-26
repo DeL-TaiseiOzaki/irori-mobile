@@ -2,7 +2,7 @@
   "expo": {
     "name": "irori",
     "slug": "irori",
-    "version": "0.3.2",
+    "version": "0.3.3",
     "scheme": "irori",
     "orientation": "default",
     "icon": "./assets/icon.png",
