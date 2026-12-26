@@ -1,5 +1,2 @@
-Agent replies now read like a page.
-• Formulas are typeset
-• Headings are sized by level
-• Pictures in a reply are shown, and open full screen when tapped (desktop 0.3.92 or later)
-• Code has a copy button
+irori has a new icon.
+• The folded paper and flame are drawn cleaner, on the home screen and the start screen
