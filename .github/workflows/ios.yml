@@ -52,6 +52,16 @@ jobs:
       - uses: ./irori-mobile/.github/actions/verify
         with:
           checks: 'false'
+      # A new Simulator takes minutes to start the first time, so that runs beside the build.
+      # The oldest iOS on the image is one the default Xcode supports.
+      - name: Start the Simulator
+        if: matrix.target == 'simulator'
+        run: |
+          udid=$(xcrun simctl list devices available --json | jq -er '
+            [.devices | to_entries[] | select(.key | contains("SimRuntime.iOS-"))] | sort_by(.key)
+            | [.[].value[] | select(.name | startswith("iPhone"))][0].udid')
+          xcrun simctl boot "$udid"
+          echo "SIMULATOR=$udid" >> "$GITHUB_ENV"
       - run: npm run prebuild:ios
         working-directory: irori-mobile
       - run: pod install
@@ -80,28 +90,6 @@ jobs:
           path: ${{ runner.temp }}/xcodebuild.log
           if-no-files-found: ignore
           retention-days: 7
-      - name: Open the app in the Simulator
-        if: matrix.target == 'simulator'
-        working-directory: irori-mobile/ios
-        run: |
-          mkdir -p "$RUNNER_TEMP/out"
-          app="build/Build/Products/Release-$SDK/irori.app"
-          bundle=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")
-          # The oldest iOS on the image is one the default Xcode supports.
-          udid=$(xcrun simctl list devices available --json | jq -r '
-            [.devices | to_entries[] | select(.key | contains("SimRuntime.iOS-"))] | sort_by(.key)
-            | [.[].value[] | select(.name | startswith("iPhone"))][0].udid')
-          xcrun simctl bootstatus "$udid" -b
-          xcrun simctl install "$udid" "$app"
-          xcrun simctl launch "$udid" "$bundle" -AppleLanguages '(ja)' -AppleLocale ja_JP
-          sleep 20
-          xcrun simctl io "$udid" screenshot "$RUNNER_TEMP/out/screen.png"
-          if ! xcrun simctl spawn "$udid" launchctl list | grep -F "$bundle"; then
-            echo "::error::The app stopped after it was opened."
-            find ~/Library/Logs/DiagnosticReports -name 'irori*' -exec head -c 6000 {} \;
-            exit 1
-          fi
-          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/out/irori-simulator.zip"
       - name: Pack the unsigned IPA
         if: matrix.target == 'device'
         working-directory: irori-mobile/ios
@@ -110,9 +98,35 @@ jobs:
           cp -R "build/Build/Products/Release-$SDK/irori.app" "$RUNNER_TEMP/ipa/Payload/"
           xcrun vtool -show-build "$RUNNER_TEMP/ipa/Payload/irori.app/irori" | grep -w IOS
           (cd "$RUNNER_TEMP/ipa" && zip -qry "$RUNNER_TEMP/out/irori-unsigned.ipa" Payload)
+      - name: Pack the Simulator app
+        if: matrix.target == 'simulator'
+        working-directory: irori-mobile/ios
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          ditto -c -k --keepParent "build/Build/Products/Release-$SDK/irori.app" \
+            "$RUNNER_TEMP/out/irori-simulator.zip"
+      - name: Open the app in the Simulator
+        if: matrix.target == 'simulator'
+        timeout-minutes: 15
+        working-directory: irori-mobile/ios
+        run: |
+          app="build/Build/Products/Release-$SDK/irori.app"
+          bundle=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")
+          # The first start can report a failed data migration and still leave a usable Simulator.
+          xcrun simctl bootstatus "$SIMULATOR" || true
+          xcrun simctl install "$SIMULATOR" "$app"
+          xcrun simctl launch "$SIMULATOR" "$bundle" -AppleLanguages '(ja)' -AppleLocale ja_JP
+          sleep 20
+          xcrun simctl io "$SIMULATOR" screenshot "$RUNNER_TEMP/out/screen.png"
+          if ! xcrun simctl spawn "$SIMULATOR" launchctl list | grep -F "$bundle"; then
+            echo "::error::The app stopped after it was opened."
+            find ~/Library/Logs/DiagnosticReports -name 'irori*' -exec head -c 6000 {} \;
+            exit 1
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: ${{ !cancelled() }}
         with:
           name: irori-ios-${{ matrix.target }}
           path: ${{ runner.temp }}/out
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 14

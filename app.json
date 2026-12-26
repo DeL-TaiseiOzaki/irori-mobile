@@ -15,7 +15,11 @@
     },
     "ios": {
       "bundleIdentifier": "io.github.deltaiseiozaki.irori",
-      "supportsTablet": true
+      "supportsTablet": true,
+      "infoPlist": {
+        "CFBundleDevelopmentRegion": "en",
+        "CFBundleLocalizations": ["en", "ja"]
+      }
     },
     "android": {
       "package": "io.github.deltaiseiozaki.irori",
