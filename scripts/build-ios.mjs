@@ -69,7 +69,13 @@ const watched = spawnSync('gh', ['run', 'watch', run, '--compact', '--exit-statu
   cwd: mobileDir,
   stdio: ['ignore', 'ignore', 'inherit'],
 });
-if (watched.status !== 0) stop(`The build did not succeed: gh run view ${run} --log-failed`);
+if (watched.status !== 0) {
+  stop(
+    `The build did not succeed. See why:  gh run view ${run} --log-failed\n` +
+      'GitHub also cancels a job that finds no free Mac within 15 minutes. Repeat only what is missing:\n' +
+      `  gh run rerun ${run} --failed && npm run ios:build -- --run ${run}`,
+  );
+}
 
 const out = path.join(mobileDir, '.local', 'ios', run);
 fs.rmSync(out, { recursive: true, force: true });
