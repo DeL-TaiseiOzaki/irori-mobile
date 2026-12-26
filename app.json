@@ -37,11 +37,12 @@
     },
     "plugins": [
       "expo-router",
-      "expo-secure-store",
+      ["expo-secure-store", { "faceIDPermission": false }],
       [
         "expo-camera",
         {
           "cameraPermission": "irori uses the camera to scan the pairing QR code your computer shows.",
+          "microphonePermission": false,
           "recordAudioAndroid": false
         }
       ],
