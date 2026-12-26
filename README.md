@@ -123,7 +123,7 @@ app** workflow.
 ### Build for iOS
 
 Apple's license allows Xcode and its SDKs only on Apple computers, so the
-**Build the iOS app** workflow compiles on GitHub's Mac (Xcode 27). From any
+**Build the iOS app** workflow compiles on GitHub's Mac (Xcode 26.6). From any
 computer with Node and the [GitHub CLI](https://cli.github.com) signed in,
 commit and push your branch, then run:
 

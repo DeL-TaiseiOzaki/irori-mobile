@@ -39,7 +39,9 @@ jobs:
       matrix:
         target: [simulator, device]
     name: ios (${{ matrix.target }})
-    runs-on: xcode-27
+    # Xcode 26.6, which Expo SDK 58 supports (26.4 or later). The xcode-27 label has it newer, but
+    # often finds no free Mac within the 15 minutes after which GitHub cancels a job.
+    runs-on: macos-26
     timeout-minutes: 60
     env:
       SDK: ${{ matrix.target == 'simulator' && 'iphonesimulator' || 'iphoneos' }}
