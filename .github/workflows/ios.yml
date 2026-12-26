@@ -52,16 +52,6 @@ jobs:
       - uses: ./irori-mobile/.github/actions/verify
         with:
           checks: 'false'
-      # A new Simulator takes minutes to start the first time, so that runs beside the build.
-      # The oldest iOS on the image is one the default Xcode supports.
-      - name: Start the Simulator
-        if: matrix.target == 'simulator'
-        run: |
-          udid=$(xcrun simctl list devices available --json | jq -er '
-            [.devices | to_entries[] | select(.key | contains("SimRuntime.iOS-"))] | sort_by(.key)
-            | [.[].value[] | select(.name | startswith("iPhone"))][0].udid')
-          xcrun simctl boot "$udid"
-          echo "SIMULATOR=$udid" >> "$GITHUB_ENV"
       - run: npm run prebuild:ios
         working-directory: irori-mobile
       - run: pod install
@@ -112,13 +102,18 @@ jobs:
         run: |
           app="build/Build/Products/Release-$SDK/irori.app"
           bundle=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")
-          # The first start can report a failed data migration and still leave a usable Simulator.
-          xcrun simctl bootstatus "$SIMULATOR" || true
-          xcrun simctl install "$SIMULATOR" "$app"
-          xcrun simctl launch "$SIMULATOR" "$bundle" -AppleLanguages '(ja)' -AppleLocale ja_JP
+          # The oldest iOS on the image is one the default Xcode supports.
+          udid=$(xcrun simctl list devices available --json | jq -er '
+            [.devices | to_entries[] | select(.key | contains("SimRuntime.iOS-"))] | sort_by(.key)
+            | [.[].value[] | select(.name | startswith("iPhone"))][0].udid')
+          # Started only now: a Simulator's first start takes the whole Mac for minutes, build included.
+          # It can report a failed data migration and still leave a usable Simulator.
+          xcrun simctl bootstatus "$udid" -b > /dev/null || true
+          xcrun simctl install "$udid" "$app"
+          xcrun simctl launch "$udid" "$bundle" -AppleLanguages '(ja)' -AppleLocale ja_JP
           sleep 20
-          xcrun simctl io "$SIMULATOR" screenshot "$RUNNER_TEMP/out/screen.png"
-          if ! xcrun simctl spawn "$SIMULATOR" launchctl list | grep -F "$bundle"; then
+          xcrun simctl io "$udid" screenshot "$RUNNER_TEMP/out/screen.png"
+          if ! xcrun simctl spawn "$udid" launchctl list | grep -F "$bundle"; then
             echo "::error::The app stopped after it was opened."
             find ~/Library/Logs/DiagnosticReports -name 'irori*' -exec head -c 6000 {} \;
             exit 1
