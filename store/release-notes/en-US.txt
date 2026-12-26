@@ -1,2 +1,4 @@
-irori has a new icon.
-• The folded paper and flame are drawn cleaner, on the home screen and the start screen
+Vaults on SSH hosts are easier to work with. This needs irori 0.3.101 or later on your computer.
+• The SSH host's name is shown under its vault
+• A new conversation in such a vault offers every CLI
+• The screen that starts the irori agent says it runs in full access
