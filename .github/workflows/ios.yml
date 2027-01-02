@@ -1,0 +1,129 @@
+name: Build the iOS app
+
+# Compiles the app on GitHub's Mac, which Apple's license requires, and keeps two artifacts:
+#
+#   irori-ios-simulator  the app for the iOS Simulator, and a screenshot of it running there
+#   irori-ios-device     an unsigned IPA; iOS installs it only after it is signed
+#
+# No signing key is involved. From Linux or Windows, `npm run ios:build` starts this workflow for
+# the pushed branch, waits and downloads both. Pull requests run it only when they can change the
+# native build, because few Mac runners are available at a time.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/actions/verify/**
+      - .github/workflows/ios.yml
+      - app.config.js
+      - app.json
+      - assets/**
+      - metro.config.js
+      - package-lock.json
+      - package.json
+      - plugins/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}-${{ github.event_name == 'pull_request' || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  EXPO_NO_TELEMETRY: '1'
+
+jobs:
+  ios:
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [simulator, device]
+    name: ios (${{ matrix.target }})
+    # Xcode 26.6, which Expo SDK 58 supports (26.4 or later). The xcode-27 label has it newer, but
+    # often finds no free Mac within the 15 minutes after which GitHub cancels a job.
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      SDK: ${{ matrix.target == 'simulator' && 'iphonesimulator' || 'iphoneos' }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          path: irori-mobile
+          persist-credentials: false
+      # The Android workflow runs the checks on Linux.
+      - uses: ./irori-mobile/.github/actions/verify
+        with:
+          checks: 'false'
+      - run: npm run prebuild:ios
+        working-directory: irori-mobile
+      - run: pod install
+        working-directory: irori-mobile/ios
+      # The Simulator build keeps Xcode's ad hoc signature: without one the Keychain refuses the app.
+      - name: Compile for ${{ matrix.target }}
+        working-directory: irori-mobile/ios
+        env:
+          DESTINATION: ${{ matrix.target == 'simulator' && 'generic/platform=iOS Simulator' || 'generic/platform=iOS' }}
+          SIGNING: ${{ matrix.target == 'simulator' && 'YES' || 'NO' }}
+        run: |
+          xcodebuild -version
+          if ! xcodebuild build -workspace irori.xcworkspace -scheme irori -configuration Release \
+            -sdk "$SDK" -destination "$DESTINATION" -derivedDataPath build \
+            ARCHS=arm64 CODE_SIGNING_ALLOWED="$SIGNING" > "$RUNNER_TEMP/xcodebuild.log" 2>&1; then
+            grep -E '(^|[^a-z])error:' "$RUNNER_TEMP/xcodebuild.log" | sort -u | head -n 40 || true
+            tail -n 60 "$RUNNER_TEMP/xcodebuild.log"
+            exit 1
+          fi
+          # A release build without the bundled JavaScript would open to an error.
+          test -s "build/Build/Products/Release-$SDK/irori.app/main.jsbundle"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: failure()
+        with:
+          name: xcodebuild-log-${{ matrix.target }}
+          path: ${{ runner.temp }}/xcodebuild.log
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Pack the unsigned IPA
+        if: matrix.target == 'device'
+        working-directory: irori-mobile/ios
+        run: |
+          mkdir -p "$RUNNER_TEMP/out" "$RUNNER_TEMP/ipa/Payload"
+          cp -R "build/Build/Products/Release-$SDK/irori.app" "$RUNNER_TEMP/ipa/Payload/"
+          xcrun vtool -show-build "$RUNNER_TEMP/ipa/Payload/irori.app/irori" | grep -w IOS
+          (cd "$RUNNER_TEMP/ipa" && zip -qry "$RUNNER_TEMP/out/irori-unsigned.ipa" Payload)
+      - name: Pack the Simulator app
+        if: matrix.target == 'simulator'
+        working-directory: irori-mobile/ios
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          ditto -c -k --keepParent "build/Build/Products/Release-$SDK/irori.app" \
+            "$RUNNER_TEMP/out/irori-simulator.zip"
+      - name: Open the app in the Simulator
+        if: matrix.target == 'simulator'
+        timeout-minutes: 15
+        working-directory: irori-mobile/ios
+        run: |
+          app="build/Build/Products/Release-$SDK/irori.app"
+          bundle=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")
+          # The oldest iOS on the image is one the default Xcode supports.
+          udid=$(xcrun simctl list devices available --json | jq -er '
+            [.devices | to_entries[] | select(.key | contains("SimRuntime.iOS-"))] | sort_by(.key)
+            | [.[].value[] | select(.name | startswith("iPhone"))][0].udid')
+          # Started only now: a Simulator's first start takes the whole Mac for minutes, build included.
+          # It can report a failed data migration and still leave a usable Simulator.
+          xcrun simctl bootstatus "$udid" -b > /dev/null || true
+          xcrun simctl install "$udid" "$app"
+          xcrun simctl launch "$udid" "$bundle" -AppleLanguages '(ja)' -AppleLocale ja_JP
+          sleep 20
+          xcrun simctl io "$udid" screenshot "$RUNNER_TEMP/out/screen.png"
+          if ! xcrun simctl spawn "$udid" launchctl list | grep -F "$bundle"; then
+            echo "::error::The app stopped after it was opened."
+            find ~/Library/Logs/DiagnosticReports -name 'irori*' -exec head -c 6000 {} \;
+            exit 1
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: ${{ !cancelled() }}
+        with:
+          name: irori-ios-${{ matrix.target }}
+          path: ${{ runner.temp }}/out
+          if-no-files-found: warn
+          retention-days: 14

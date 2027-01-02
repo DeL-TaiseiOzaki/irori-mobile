@@ -4,6 +4,9 @@ inputs:
   desktop-ref:
     description: Desktop commit used for the protocol, Metro bundle and integration tests.
     default: 398609dc4476adf4fb122eb689c5216a39c2be78 # v0.3.102-preview.1
+  checks:
+    description: Whether to run the checks after installing; a job that only builds turns them off.
+    default: 'true'
 runs:
   using: composite
   steps:
@@ -24,11 +27,15 @@ runs:
       shell: bash
       working-directory: irori
       run: npm ci --ignore-scripts
+    - name: Install the app's dependencies
+      shell: bash
+      working-directory: irori-mobile
+      run: npm ci
     - name: Check the app and exercise the desktop protocol
+      if: inputs.checks == 'true'
       shell: bash
       working-directory: irori-mobile
       run: |
-        npm ci
         npm run typecheck
         npm test
         npm run test:integration

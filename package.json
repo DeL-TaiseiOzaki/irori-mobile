@@ -7,6 +7,8 @@
     "start": "expo start",
     "android": "expo run:android",
     "prebuild": "expo prebuild --platform android --no-install",
+    "prebuild:ios": "expo prebuild --platform ios --no-install",
+    "ios:build": "node scripts/build-ios.mjs",
     "typecheck": "tsc --noEmit",
     "test": "jest",
     "test:integration": "cd ../irori && node --import tsx --test ../irori-mobile/integration/*.test.ts",
